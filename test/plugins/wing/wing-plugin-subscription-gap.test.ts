@@ -106,13 +106,16 @@ describe("WingPlugin: dropping the cache on scene changes and reconnects", () =>
     expect(internals.cache.get("/ch/6/name")?.value).to.equal("Piano");
   });
 
-  it("drops the cache when the console answers again after being unreachable, not before", () => {
+  it("drops the cache immediately when the console becomes unreachable, and again on reconnect", () => {
     internals.onHeartbeat(true);
     expect(internals.cache.get("/ch/6/name")).to.not.equal(undefined);
+    // NEW contract (cache TTL/freshness fix): clear on the FIRST heartbeat failure so stale
+    // values are never served while the console is down — not only after recovery.
     internals.onHeartbeat(false);
-    expect(internals.cache.get("/ch/6/name"), "still unreachable: nothing better to serve").to.not.equal(undefined);
+    expect(internals.cache.get("/ch/6/name"), "stale values must not survive an unreachable console").to.equal(undefined);
+    expect(events.find((e) => e.type === "cache-invalidated")?.payload).to.include({ reason: "console-unreachable" });
     internals.onHeartbeat(true);
     expect(internals.cache.get("/ch/6/name")).to.equal(undefined);
-    expect(events.find((e) => e.type === "cache-invalidated")?.payload).to.include({ reason: "console-reconnected" });
+    expect(events.filter((e) => e.type === "cache-invalidated").map((e) => (e.payload as { reason?: string } | undefined)?.reason)).to.include("console-reconnected");
   });
 });

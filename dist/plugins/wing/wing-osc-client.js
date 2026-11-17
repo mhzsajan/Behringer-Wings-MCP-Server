@@ -41,6 +41,17 @@ function normalizeArgs(raw) {
     return [raw];
 }
 /**
+ * Builds the OSC argument for a numeric write, always with an explicit float (",f") type tag —
+ * including whole numbers. WING silently ignores integer (",i")-tagged numbers: verified live,
+ * and the exact reason a `,i`-tagged `-1` toggle could report success without doing anything
+ * (the same quirk found in the AbleBridgePlus work). A whole-number dB value is still a float
+ * parameter, so tagging by `Number.isInteger` would send the one tag the console discards.
+ * Callers that knowingly need another tag may still pass it explicitly.
+ */
+function numericArg(value, type = "f") {
+    return { type, value };
+}
+/**
  * A handful of catalogued nodes have "$" as part of their only, permanent name — not a shadow
  * mirroring a plain sibling like "/ch/1/$fdr" does. Confirmed against wing-param-catalog.ts: none of
  * these has a plain-named counterpart anywhere in the catalog. Treating them as ordinary shadows
@@ -354,20 +365,17 @@ export class WingOscClient extends EventEmitter {
      * `toggle()`, and as an escape hatch documented in the plan for hardware
      * verification of the `mute=-1` bulk-set toggle behavior.
      *
-     * Since this client has no catalog knowledge of the target node's real
-     * OSC type, numeric values are sent as an int ("i") tag when they are
-     * integers and a float ("f") tag otherwise — this is a heuristic, not a
-     * guarantee of correctness for every node. A caller that knows the node's
-     * type passes it: a fader ramp from -20 to 0 dB lands on whole numbers at
-     * every other step, and a float parameter must not get an int then.
+     * Numeric values always go out with an explicit "f" (float) OSC type tag,
+     * whole numbers included — see `numericArg` for why an "i" tag would be
+     * silently ignored by WING. A caller that knowingly needs another tag can
+     * still pass it via `opts.type`.
      */
     async set(path, value, opts = {}) {
-        const arg = typeof value === "string"
-            ? { type: "s", value }
-            : { type: opts.type ?? (Number.isInteger(value) ? "i" : "f"), value };
+        const arg = typeof value === "string" ? { type: "s", value } : numericArg(value, opts.type);
         this.sendRaw(path, [arg]);
     }
     async toggle(path) {
+        // -1 is a whole number, but it must still go out as ",f" — see `numericArg`.
         await this.set(path, -1);
     }
     /**

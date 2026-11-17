@@ -102,7 +102,9 @@ export declare class WingPlugin implements McpPlugin {
      * the server keeps renewing into the void and the cache keeps yesterday's names. Observed in real
      * use: after the console was power-cycled overnight, wing_list_names served the previous day's
      * names until something else happened to clear them. Everything the console did while unreachable
-     * was never pushed, so the first successful heartbeat after a failure drops the cache.
+     * was never pushed, so the cache is dropped at the first failed heartbeat instead of being served
+     * until a successful one happens along (which may be never). The recovery heartbeat still drops
+     * and re-warms it as before.
      */
     private onHeartbeat;
     private invalidateCache;

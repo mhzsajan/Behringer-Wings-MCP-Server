@@ -48,6 +48,12 @@ Then register the MCP server in OpenCode using the fragment in StageCraft-Graphi
 `docs/live-pipeline/OPENCODE-MCP-TEMPLATE.md` (server name **`wing`**, stdio transport,
 `--stdio --env <abs>/.env --config <abs>/data/config.json`). Restart OpenCode fully — editing the config alone does not reload MCP in-session.
 
+**HTTP is now opt-in (2026-11-17 rework):** the dashboard only starts when `--http` is passed (or
+`MCP_HTTP_ENABLED=1` / persisted `server.transports.http: true`). The show rig uses stdio MCP, so no
+extra flag is needed — the dashboard stays off and the console is not exposed over HTTP. Add `--http`
+only if an operator explicitly needs the web dashboard; the writable REST/WS surface is then gated by
+show mode exactly like MCP tools.
+
 ## Verify
 
 - `get_server_capabilities` on the `ablebridge` server → version 0.9.1+, tools 495.

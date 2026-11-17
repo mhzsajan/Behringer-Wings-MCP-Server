@@ -16,7 +16,13 @@ import { registerParamPanelsRoutes } from "./param-panels.js";
 import { registerProcessingRoutes } from "./processing.js";
 import { registerScenesPresetsRoutes } from "./scenes-presets.js";
 import { registerWritesRoutes } from "./writes.js";
+import { registerShowModeGate } from "./shared.js";
 export function registerWingHttpRoutes(router, ctx) {
+    // One gate ahead of every route: in show mode an audible write needs confirm. The generic write
+    // primitives in writes.ts refine this to the individual OSC leaf, so cosmetic writes there stay
+    // unconfirmed; every other mutating route is gated here (REST-over-WebSocket included, since it
+    // replays through this same router). See shared.ts for the cosmetic/local allowlist.
+    registerShowModeGate(router, ctx);
     registerOverviewRoutes(router, ctx);
     registerMediaRoutes(router, ctx);
     registerMixerRoutes(router, ctx);

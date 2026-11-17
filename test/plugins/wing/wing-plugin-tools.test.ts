@@ -700,10 +700,12 @@ describe("wing plugin MCP tools (end-to-end via a real McpServer/Client pair)", 
 
   // Exact-set assertion (not include.members — a subset check would miss a real tool silently
   // disappearing as long as it wasn't one of the ones listed here) against every tool actually
-  // registered by registerWingTools as of this test's writing (137). Adding a new tool is expected
-  // to require updating this list — that's the point: a change here should be a deliberate, visible
-  // part of the diff that added/removed the tool, not something that slips by unnoticed.
-  it("lists the full wing tool surface (all 137 registered tools, not a subset)", async () => {
+  // registered by registerWingTools. Adding a new tool is expected to require updating this list —
+  // that's the point: a change here should be a deliberate, visible part of the diff that added or
+  // removed the tool, not something that slips by unnoticed.
+  // 2026-11-17 rework: +12 show tools (verified scene recall, show-state snapshot/restore, FX/ALT
+  // helpers, OSC macro bursts). The full surface is now 151 tools in the `all` profile.
+  it("lists the full wing tool surface (all 151 registered tools, not a subset)", async () => {
     const { tools } = await client.listTools();
     const names = tools.map((tool) => tool.name);
     expect(names).to.have.members([
@@ -847,6 +849,19 @@ describe("wing plugin MCP tools (end-to-end via a real McpServer/Client pair)", 
       "wing_detect_box_map",
       "wing_channel_copy",
       "wing_channel_swap",
+      // 2026-11-17 rework — show-oriented tools
+      "wing_scene_recall_verified",
+      "wing_scene_recall_batch",
+      "wing_show_state_snapshot",
+      "wing_show_state_list",
+      "wing_show_state_restore",
+      "wing_show_fx_set",
+      "wing_show_alt_set",
+      "wing_osc_burst",
+      "wing_osc_burst_save",
+      "wing_osc_burst_list",
+      "wing_osc_burst_run",
+      "wing_osc_burst_delete",
     ]);
   });
 

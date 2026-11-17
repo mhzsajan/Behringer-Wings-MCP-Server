@@ -156,8 +156,8 @@ override a `--no-http` given alongside it on the command line.
 
 | Key | Env | Default |
 | --- | --- | --- |
-| `http` | `MCP_HTTP_ENABLED` | `true` — the dashboard, the REST API and `/mcp`. |
-| `stdio` | `MCP_STDIO_ENABLED` | `false` — MCP over stdin/stdout, for a client that spawns this process itself. |
+| `http` | `MCP_HTTP_ENABLED` (CLI: `--http` / `--enable-http`) | `false` — opt in to the dashboard, the REST API and `/mcp`. One bearer token grants the whole console, so a network listener must be a deliberate choice; `--no-http` remains an explicit off. |
+| `stdio` | `MCP_STDIO_ENABLED` | `false` — MCP over stdin/stdout, for a client that spawns this process itself. When no transport is chosen at all, stdio is enabled as a local-only fallback so the server can still start without opening a port. |
 
 Unlike every other block on this page, **the environment wins over this one**, not the reverse —
 see the table in [The trap](#the-trap-environment-variables-are-not-overrides) above. Nothing in
@@ -186,10 +186,12 @@ section describes and writes this block for you. To edit by hand:
 }
 ```
 
-- `profile` picks a named, plugin-declared starting point. The WING plugin ships four: `all`
-  (every group — the default), `core` (the families a live show actually touches day to day —
-  channels, buses, DCAs, scenes, sends, fades, names, history/undo/status, the generic escape hatch —
-  48 tools instead of 140), `safe` (every tool that only reads — no fader move, scene recall or any other write is
+- `profile` picks a named, plugin-declared starting point. The WING plugin ships five: `all`
+  (every group — the default, 151 tools after the 2026-11-17 rework), `core` (the families a live show
+  actually touches day to day — channels, buses, DCAs, scenes, sends, fades, names, history/undo/status,
+  the generic escape hatch — 48 tools), `show` (show-critical subset: generic, journal, channel,
+  bus/main, DCA, names, selected strip, meters, scenes, verified scene recall, show-state snapshot,
+  FX/ALT helpers and OSC macros — added in the rework), `safe` (every tool that only reads — no fader move, scene recall or any other write is
   possible — for a client you don't want touching the console at all), and `none` (nothing, as a
   blank slate for `enable`). `safe` is computed from each tool's own read/write nature rather than
   picking whole groups, since almost every group mixes a read tool with the write it pairs with.
@@ -240,10 +242,10 @@ Seeded from `WING_*` on first boot, editable from the dashboard's Config tab aft
 | `meterUdpPort` | `WING_METER_UDP_PORT` | `14135` | Where the console pushes meter frames. Announced to the console by number, so under Docker the host and container sides must match. |
 | `warmCacheOnConnect` | — | `true` | Pre-reads console state on connect. |
 | `oscMirrorEnabled` / `oscMirrorHost` / `oscMirrorPort` | `WING_OSC_MIRROR_*` | off | Forwards every OSC message and meter packet verbatim to another host. |
-| `showMode` | `WING_SHOW_MODE` | `false` | Refuses any audible write — from any MCP tool: faders, mutes, sends, patch, processing, scene recall... anything but name, color, icon, LED, tags, `clink` — unless the call passes `confirm: true`. For running a show. **MCP tools only:** the dashboard's REST writes (`POST /api/plugins/wing/set`, `/bulk-set` and the other write routes, also when sent over the WebSocket) are not gated by it — see the note below the table. |
+| `showMode` | `WING_SHOW_MODE` | `false` | Refuses any audible write — from any MCP tool **or dashboard REST/WebSocket route**: faders, mutes, sends, patch, processing, scene recall... anything but name, color, icon, LED, tags, `clink` — unless the call passes `confirm: true` (query or JSON body; over REST-over-WebSocket use `query`). For running a show. The dashboard's generic `/set` and `/bulk-set` decide audibility per leaf exactly like `wing_set` / `wing_bulk_set`; every other mutating dashboard route is gated as a whole — see the note below the table. |
 | `boxMap` | — | `{}` | Which stage box sits on which port range, e.g. `{"A": [{"range": [9, 16], "device": "DL8-2", "model": "Midas DL8"}]}`. Labels patch listings and exports ("AES50-A 11 = DL8-2 port 3"). Set it with the `wing_set_box_map` tool; not shown in the Config tab form (use the Patch tab). A personal mixer hung off another box (a P16-M on an Ultranet OUT) carries `"via": "<host device>"` and owns no console port; `"feed": {"group": "A", "range": [33, 48]}` says which console output ports (16 at most, numbered 1.. on the P16) it plays — default: tracks 33-48 on a DL16/DL32/S16/S32/X32/HUB4, the first 16 ports on a DN4816U. One entry per P16, each with its own `feed`. A box plugged into a HUB4 (DL8s on its ports 1-4 = A 1-8, 9-16, 17-24, 25-32) keeps its own range and adds `"hub": "<hub device>"`; the hub itself is an entry over the ports it serves (`"range": [33, 48]`). A DL16 or S16 has output modes (its front buttons): `"outOffset": 8` (or `16`) makes its eight XLR outputs follow AES50 ch 9-16 (or 17-24) of the box instead of ch 1-8, and `"splitter": true` makes its Ultranet carry the box's own inputs 1-16 instead of ch 33-48, so a P16-M plugged into it shows those inputs. Give `model` so the patch sheet recognises the hardware (Midas DL8, Klark Teknik DN4816U, Behringer X32 Rack, Behringer WING Rack, Behringer WING Compact, Behringer WING Full, Behringer S16, Behringer S32, Behringer P16-M, Midas DL16/DL32 and HUB4). Key `LCL` describes the console's own local ports (e.g. `"LCL": [{"range": [1, 24], "device": "Local", "model": "Behringer WING Rack"}]`); anything else gets a generic page). |
 
-> **Show mode and the dashboard (current behaviour):** the dashboard's own write routes (`POST /api/plugins/wing/set`, `/bulk-set` and the other `/api/plugins/wing/...` write routes, over HTTP or over REST-over-WebSocket) do **not** go through show mode: they write without `confirm`, even while show mode is on. They are not opened as a journal batch either, so `wing_history` / `wing_undo` cannot see or revert them (they only count towards the unsaved-changes total), and only text keys (names) are read back — a fader or mute value is not verified the way `wing_set` / `wing_bulk_set` verify it. Show mode, the undo journal and full read-back verification apply to MCP tool calls.
+> **Show mode and the dashboard:** the dashboard's write routes now go through the same safety model as the MCP tools, over HTTP **and** over REST-over-WebSocket (which replays through the same route stack). With show mode on, an audible write is refused with `409` and a plain-language "Show mode is on and this changes the sound…" error unless the request carries `confirm: true`; cosmetic writes (name, colour, icon, LED, `clink`, scribbles) and local/server-only operations (config, bridge rights, presets on disk, mic calibrations, RTA source) stay available unconfirmed. `POST /set` and `/bulk-set` decide audibility per OSC leaf using the previous value, exactly like `wing_set` / `wing_bulk_set`; the other write routes (scenes, mutes, processing, patch, media, automation, fades, value memory, group toggles) are gated as a whole and are audible by nature. `/set` and `/bulk-set` are also read back and verified, and are opened as a journal batch, so `wing_history` / `wing_undo` can see and revert them. The high-level routes are journaled too where they write through a journaled path; their numeric read-back is not done (only text keys are re-read by the console's `bulkSet`), so their "stored" value is not verified the way `/set` is.
 
 ### Patch sheet (PDF)
 
@@ -330,15 +332,18 @@ it.
 
 | | Default | Env |
 | --- | --- | --- |
-| Config | `./data/config.json` | `MCP_CONFIG_PATH` |
+| Config | `<install>/data/config.json` | `MCP_CONFIG_PATH` |
 | Presets | `presets/` next to the config file | `WING_PRESETS_DIR` |
 | Undo journal | `journal.json` next to the config file | `WING_JOURNAL_FILE` |
 | Mic calibrations | `mic-calibrations/` next to the config file | `WING_MIC_CALIBRATIONS_DIR` |
 
-The config path is **relative to the working directory**, not to the install location, and the
-other three follow it. Running the server from a different directory gives you a different, empty
-config — under systemd, set `WorkingDirectory=` or use an absolute `--config` / `MCP_CONFIG_PATH`. The Docker image uses `/app/data` throughout, which is
-the declared volume.
+`MCP_CONFIG_PATH` / `--config` is resolved to an **absolute path at boot**: an absolute value is
+used as-is, and a relative one (the default `./data/config.json` included) is anchored at the
+install directory, never at the working directory of the process that launched the server. The
+other three default to directories beside that absolute config path, so they follow it too. This
+matters under a desktop MCP client, whose cwd is its own and — on macOS in particular — can be
+almost anywhere; an explicit absolute `--config` is still the clearest choice. The Docker image uses
+`/app/data` throughout, which is the declared volume.
 
 Before presets and mic calibrations followed the config file, they lived in `./data/` under the
 working directory. If that folder still holds some and the new one is empty, the server says so on

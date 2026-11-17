@@ -91,31 +91,48 @@ describe("wing-mcp-server --stdio (spawned CLI)", () => {
     }
   });
 
-  it("still serves HTTP alongside stdio when only --stdio is given", async function () {
-    this.timeout(15_000);
-    const clientTransport = new StdioClientTransport({
+  it("keeps HTTP off with --stdio alone, and opts in with --http", async function () {
+    this.timeout(20_000);
+
+    // HTTP is now opt-in: with --stdio alone there must be no HTTP listener/banner.
+    const offTransport = new StdioClientTransport({
       command: process.execPath,
       args: ["--import", tsxLoader, cliPath, "--stdio"],
       env: { ...getDefaultEnvironment(), MCP_CONFIG_PATH: path.join(dir, "config.json"), PORT: "0" },
       cwd: dir,
       stderr: "pipe",
     });
-    const client = new Client({ name: "test-client", version: "0" });
-    await client.connect(clientTransport);
+    const offClient = new Client({ name: "test-client", version: "0" });
+    await offClient.connect(offTransport);
     try {
-      await client.listTools();
-
-      const stderrChunks: Buffer[] = [];
-      const stderrStream = clientTransport.stderr;
-      expect(stderrStream, "stderr must have been piped").not.to.equal(null);
-      stderrStream!.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
-
-      // The banner is written once, synchronously within init(); give it a moment to arrive.
+      await offClient.listTools();
+      const chunks: Buffer[] = [];
+      offTransport.stderr!.on("data", (chunk: Buffer) => chunks.push(chunk));
       await new Promise((resolve) => setTimeout(resolve, 500));
-      const stderrText = Buffer.concat(stderrChunks).toString("utf8");
-      const portMatch = /listening on port (\d+)/.exec(stderrText);
-      expect(portMatch, "startup banner should report the bound port:\n" + stderrText).not.to.equal(null);
+      const text = Buffer.concat(chunks).toString("utf8");
+      expect(/listening on port (\d+)/.test(text), "HTTP must be off by default:\n" + text).to.equal(false);
+    } finally {
+      await offClient.close();
+    }
 
+    // Opting in with --http must restore the HTTP listener and a healthy /health.
+    const onTransport = new StdioClientTransport({
+      command: process.execPath,
+      args: ["--import", tsxLoader, cliPath, "--stdio", "--http"],
+      env: { ...getDefaultEnvironment(), MCP_CONFIG_PATH: path.join(dir, "config.json"), PORT: "0" },
+      cwd: dir,
+      stderr: "pipe",
+    });
+    const onClient = new Client({ name: "test-client", version: "0" });
+    await onClient.connect(onTransport);
+    try {
+      await onClient.listTools();
+      const chunks: Buffer[] = [];
+      onTransport.stderr!.on("data", (chunk: Buffer) => chunks.push(chunk));
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const text = Buffer.concat(chunks).toString("utf8");
+      const portMatch = /listening on port (\d+)/.exec(text);
+      expect(portMatch, "startup banner should report the bound port with --http:\n" + text).not.to.equal(null);
       const port = Number(portMatch![1]);
       const health = await new Promise<{ statusCode: number | undefined }>((resolve, reject) => {
         const req = http.get({ host: "127.0.0.1", port, path: "/health" }, (res) => {
@@ -126,7 +143,7 @@ describe("wing-mcp-server --stdio (spawned CLI)", () => {
       });
       expect(health.statusCode).to.equal(200);
     } finally {
-      await client.close();
+      await onClient.close();
     }
   });
 

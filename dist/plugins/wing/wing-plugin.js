@@ -214,11 +214,20 @@ export class WingPlugin {
      * the server keeps renewing into the void and the cache keeps yesterday's names. Observed in real
      * use: after the console was power-cycled overnight, wing_list_names served the previous day's
      * names until something else happened to clear them. Everything the console did while unreachable
-     * was never pushed, so the first successful heartbeat after a failure drops the cache.
+     * was never pushed, so the cache is dropped at the first failed heartbeat instead of being served
+     * until a successful one happens along (which may be never). The recovery heartbeat still drops
+     * and re-warms it as before.
      */
     onHeartbeat(ok) {
         if (!ok) {
-            this.heartbeatFailing = true;
+            if (!this.heartbeatFailing) {
+                this.heartbeatFailing = true;
+                // Clear on the *first* failure, not only on recovery: no pushes arrive while the console
+                // is away, so every cached value could be yesterday's truth and nothing would overwrite a
+                // name that is only re-pushed on an actual rename. The cache TTL bounds how old a value can
+                // get; this removes it the moment we know the link is down, so reads fall back to the console.
+                this.invalidateCache("console-unreachable", {});
+            }
             return;
         }
         if (this.heartbeatFailing) {

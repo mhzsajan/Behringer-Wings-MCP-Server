@@ -1,6 +1,7 @@
 import { resolveAuthToken, resolvePublicUrl } from "./core/auth.js";
 import fs from "node:fs";
-import { pathToFileURL } from "node:url";
+import nodePath from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { ConfigFileUnreadableError, ConfigStore } from "./core/config-store.js";
 import { getEnvInt, getEnvString } from "./core/env.js";
 import { EventBus } from "./core/event-bus.js";
@@ -12,9 +13,53 @@ import { ToolVisibilityController } from "./core/tool-visibility-controller.js";
 import { assertAtLeastOneTransport, NoTransportEnabledError, resolveTransportConfig } from "./core/transport-config.js";
 import { WingPlugin } from "./plugins/wing/wing-plugin.js";
 
-/** Where the persisted state lives — shared by the server and `--print-token`, so they never disagree. */
+/**
+ * The directory this server is installed in — the parent of `src/` (or of `dist/` when compiled).
+ * A config path written as `./data/config.json` is resolved against this, not the working directory
+ * of whichever process launched us: a desktop MCP client's cwd is its own, and on macOS an app can
+ * be started from almost anywhere. Anchoring at the install keeps the config — and the preset,
+ * calibration and journal directories derived beside it (see `besideConfig` in wing-plugin.ts) —
+ * in one predictable place regardless of where the process was spawned.
+ */
+export const INSTALL_ROOT = nodePath.dirname(nodePath.dirname(fileURLToPath(import.meta.url)));
+
+/** Pure form, exported for tests: relative paths anchor at the install root, absolute ones pass through. */
+export function resolveConfigPath(raw: string): string {
+  return nodePath.isAbsolute(raw) ? raw : nodePath.resolve(INSTALL_ROOT, raw);
+}
+
+/**
+ * Where the persisted state lives — shared by the server and `--print-token`, so they never
+ * disagree. Writing the resolved absolute path back to the env var matters: `besideConfig()` in the
+ * WING plugin reads `MCP_CONFIG_PATH` directly to locate presets, calibrations and the journal, and
+ * must see the same absolute root the ConfigStore uses.
+ */
 function configPathFromEnv(): string {
-  return getEnvString("MCP_CONFIG_PATH", "./data/config.json");
+  const resolved = resolveConfigPath(getEnvString("MCP_CONFIG_PATH", "./data/config.json"));
+  process.env.MCP_CONFIG_PATH = resolved;
+  return resolved;
+}
+
+/**
+ * Security default: the dashboard / REST API / /mcp are OFF unless this launch opts in. A single
+ * bearer token grants the whole console, so an HTTP listener must be a deliberate choice, not a
+ * side effect of starting the process. The opt-in is `--http` / `MCP_HTTP_ENABLED=1`, or a standing
+ * `server.transports.http: true` in the config file. `--no-http` keeps working as an explicit off.
+ *
+ * The env/flag wins (see transport-config.ts); a persisted transport choice is honoured only when
+ * no env flag was given. Stdio is enabled as a fallback when neither side has picked a transport,
+ * because an all-off process refuses to start — a local stdio MCP path is the safe default, never a
+ * network listener.
+ */
+function applyTransportDefaults(configStore: ConfigStore): void {
+  const httpRaw = process.env.MCP_HTTP_ENABLED;
+  const stdioRaw = process.env.MCP_STDIO_ENABLED;
+  if (httpRaw !== undefined && httpRaw.trim() !== "") return; // explicit --http/--no-http/env wins
+  const persisted = configStore.getServerTransports() as { http?: unknown; stdio?: unknown } | undefined;
+  process.env.MCP_HTTP_ENABLED = persisted?.http === true ? "1" : "0";
+  if ((stdioRaw === undefined || stdioRaw.trim() === "") && persisted?.stdio !== true) {
+    process.env.MCP_STDIO_ENABLED = "1";
+  }
 }
 
 /**
@@ -33,6 +78,7 @@ export async function bootstrap(): Promise<McpRuntime> {
   const configStore = new ConfigStore({ filePath: configPathFromEnv() });
   await configStore.load();
 
+  applyTransportDefaults(configStore);
   const transports = resolveTransportConfig(configStore);
   assertAtLeastOneTransport(transports);
 

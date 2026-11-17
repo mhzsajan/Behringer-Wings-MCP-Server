@@ -25,6 +25,7 @@ import { registerMatrixDirectTools } from "./matrix-direct.js";
 import { registerMeterStatsTools } from "./meter-stats.js";
 import { registerNameListTools } from "./names.js";
 import { registerOscMirrorTools } from "./osc-mirror.js";
+import { registerOscMacroTools } from "./osc-macro.js";
 import { registerPatchTools } from "./patch.js";
 import { registerPluginCatalogTools } from "./plugin-catalog.js";
 import { registerPresetTools } from "./presets.js";
@@ -35,6 +36,9 @@ import { registerRtaTools } from "./rta.js";
 import { registerSaveFlashTools } from "./save-flash.js";
 import { registerSceneTools } from "./scenes.js";
 import { registerScribbleTools } from "./scribble.js";
+import { registerShowFxTools } from "./show-fx.js";
+import { registerShowScenesTools } from "./show-scenes.js";
+import { registerShowStateTools } from "./show-state.js";
 import { registerSelectedStripTools } from "./selected-strip.js";
 import { registerSoloMonitorTools } from "./solo-monitor.js";
 import { registerSourceTools } from "./source.js";
@@ -336,6 +340,34 @@ export const WING_TOOL_GROUPS = [
         description: "Reads status and controls the multitrack recorder: transport, sessions, markers, SD formatting.",
         category: "show",
         register: registerWingLiveTools,
+    },
+    {
+        id: "show-scenes",
+        label: "Verified scene recall",
+        description: "Resolves a scene by name/tag, recalls it, and reads the current scene back; bounded, stop-on-failure batch recall.",
+        category: "show",
+        register: registerShowScenesTools,
+    },
+    {
+        id: "show-state",
+        label: "Show-state snapshots",
+        description: "Server-side snapshots of curated show-critical OSC leaves, with verified restore — not console scenes.",
+        category: "show",
+        register: registerShowStateTools,
+    },
+    {
+        id: "show-fx",
+        label: "Show FX and ALT",
+        description: "One-call REVERB/DELAY bus mute and per-channel Main/Alt source writes through the verified path.",
+        category: "show",
+        register: registerShowFxTools,
+    },
+    {
+        id: "osc-macro",
+        label: "OSC macro bursts",
+        description: "Fire-and-forget plain OSC UDP to external targets (lighting/TD), plus named, saved macros — not the OSC mirror.",
+        category: "show",
+        register: registerOscMacroTools,
     },
 ];
 /**

@@ -184,12 +184,10 @@ export declare class WingOscClient extends EventEmitter {
      * `toggle()`, and as an escape hatch documented in the plan for hardware
      * verification of the `mute=-1` bulk-set toggle behavior.
      *
-     * Since this client has no catalog knowledge of the target node's real
-     * OSC type, numeric values are sent as an int ("i") tag when they are
-     * integers and a float ("f") tag otherwise — this is a heuristic, not a
-     * guarantee of correctness for every node. A caller that knows the node's
-     * type passes it: a fader ramp from -20 to 0 dB lands on whole numbers at
-     * every other step, and a float parameter must not get an int then.
+     * Numeric values always go out with an explicit "f" (float) OSC type tag,
+     * whole numbers included — see `numericArg` for why an "i" tag would be
+     * silently ignored by WING. A caller that knowingly needs another tag can
+     * still pass it via `opts.type`.
      */
     set(path: string, value: number | string, opts?: {
         type?: "f" | "i";

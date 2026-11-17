@@ -83,6 +83,12 @@ write succeeded (wrong path, out-of-range value, etc. all fail silently from the
 project therefore prefers the bulk-set form below for anything where the result matters, and keeps simple SET
 available only as a low-level primitive.
 
+Live caveat (verified on hardware): although the protocol reference lists `,i` as a valid numeric tag, WING
+**silently ignores** integer-tagged numeric SETs — including the `-1` toggle below. This client therefore
+always sends numeric arguments with an explicit `,f` tag, whole numbers included (`numericArg()` in
+`wing-osc-client.ts`), so a write cannot appear to succeed while the console discarded it. The compact
+bulk-set form below sends quoted strings and is unaffected.
+
 ### Toggle — the `-1` trick
 
 For a boolean/integer parameter that only takes 0 or 1 (like a mute), sending a SET with the special value

@@ -7,6 +7,15 @@ It speaks the WING's own OSC control protocol and its binary metering stream, an
 to an MCP client (Claude Desktop, claude.ai, any MCP-capable assistant) as 140 typed tools — plus a
 React dashboard for driving the same functionality by hand.
 
+## Credits
+
+This is a vendored, reworked copy of [bawaaaaah/wing-mcp-server](https://github.com/bawaaaaah/wing-mcp-server)
+(MIT, © 2026 Bawaaaaah), adapted for the StageCraft live rig. All credit for the original design
+and code goes to its author; this repo is a derivative maintained by the band, not a fork endorsed
+by or affiliated with him. The upstream copyright and licence are retained in [LICENSE](LICENSE),
+with attributions in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and full provenance in
+[VENDORING.md](VENDORING.md).
+
 ## What it does
 
 - **Mixing** — faders, mutes, pan, sends, main assigns, DCAs and mute groups across channels, auxes,

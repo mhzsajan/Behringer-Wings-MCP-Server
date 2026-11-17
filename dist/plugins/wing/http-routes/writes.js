@@ -10,7 +10,21 @@ import { getGroupMembership, getTags, parseGroupTags, setGroupMembership } from 
 import { boundedReads } from "../wing-read-budget.js";
 import { fadeShape } from "../wing-input-schemas.js";
 import { assertBulkSetKey, validateNodeValue } from "../wing-value-codec.js";
-import { channelIndexOrNull, auxIndexOrNull, parseBodyOr400 } from "./shared.js";
+import { writeAssignments } from "../wing-write.js";
+import { isAudibleWrite } from "../wing-write-journal.js";
+import { auxIndexOrNull, channelIndexOrNull, confirmFromRequest, parseBodyOr400, refuseShowModeWrite, showModeAllows, } from "./shared.js";
+/** Best-effort previous value, used only to decide whether a write is audible (the write itself
+ * re-reads it for the journal). The console answering `get` with a non-leaf is treated as unknown,
+ * which is the audible direction. */
+async function previousLeaf(ctx, path) {
+    try {
+        const result = await ctx.client.get(path);
+        return result.kind === "leaf" ? result.value : null;
+    }
+    catch {
+        return null;
+    }
+}
 export function registerWritesRoutes(router, ctx) {
     /**
      * DCA/mute group membership — verified against real hardware to NOT be a separate node
@@ -59,6 +73,11 @@ export function registerWritesRoutes(router, ctx) {
             const { kind, index, on } = (req.body ?? {});
             if (kind !== "dca" && kind !== "mutegroup") {
                 res.status(400).json({ error: "kind must be 'dca' or 'mutegroup'" });
+                return;
+            }
+            // This route only toggles #Dn/#Mn tokens — the audible part of a strip's tags.
+            if (!showModeAllows(ctx, true, confirmFromRequest(req))) {
+                refuseShowModeWrite(res);
                 return;
             }
             try {
@@ -164,8 +183,12 @@ export function registerWritesRoutes(router, ctx) {
             res.status(400).json({ error: "`path` must be a string" });
             return;
         }
+        if (!showModeAllows(ctx, true, confirmFromRequest(req))) {
+            refuseShowModeWrite(res);
+            return;
+        }
         try {
-            res.json(await restoreValue(ctx, path));
+            res.json(await ctx.journal.runBatch("http:value-memory-restore", () => restoreValue(ctx, path)));
         }
         catch (err) {
             if (err instanceof WingValueError) {
@@ -181,8 +204,12 @@ export function registerWritesRoutes(router, ctx) {
             res.status(400).json({ error: "body must include `path` (string) and `delta` (number)" });
             return;
         }
+        if (!showModeAllows(ctx, true, confirmFromRequest(req))) {
+            refuseShowModeWrite(res);
+            return;
+        }
         try {
-            res.json(await adjustValueByDelta(ctx, path, delta));
+            res.json(await ctx.journal.runBatch("http:value-memory-adjust", () => adjustValueByDelta(ctx, path, delta)));
         }
         catch (err) {
             if (err instanceof WingValueError) {
@@ -198,8 +225,12 @@ export function registerWritesRoutes(router, ctx) {
             res.status(400).json({ error: "`path` must be a string" });
             return;
         }
+        if (!showModeAllows(ctx, true, confirmFromRequest(req))) {
+            refuseShowModeWrite(res);
+            return;
+        }
         try {
-            res.json(await undoLastAdjust(ctx, path));
+            res.json(await ctx.journal.runBatch("http:value-memory-undo", () => undoLastAdjust(ctx, path)));
         }
         catch (err) {
             if (err instanceof WingValueError) {
@@ -215,6 +246,10 @@ export function registerWritesRoutes(router, ctx) {
         const body = parseBodyOr400(fadeShape, req, res);
         if (body === null)
             return;
+        if (!showModeAllows(ctx, true, confirmFromRequest(req))) {
+            refuseShowModeWrite(res);
+            return;
+        }
         try {
             const result = await startFade(ctx, body);
             res.json({ status: "started", ...result });
@@ -259,8 +294,24 @@ export function registerWritesRoutes(router, ctx) {
         try {
             const validatedValue = validateNodeValue(path, value);
             const { baseNode, key } = splitLeafPath(path);
-            const ack = await ctx.client.bulkSet(baseNode, { [key]: validatedValue });
-            res.json(ack);
+            // Audibility is decided per leaf, exactly as for `wing_set`: a name/colour/icon write stays
+            // legal in show mode, a fader/mute/send write does not. `previousLeaf` supplies the value
+            // needed to narrow a `tags` write to its #D/#M tokens.
+            const previous = await previousLeaf(ctx, path);
+            if (!showModeAllows(ctx, isAudibleWrite(path, previous, validatedValue), confirmFromRequest(req))) {
+                refuseShowModeWrite(res);
+                return;
+            }
+            // Full parity with the MCP path: validate, write in one ACK'd bulk-set, read every key back
+            // and compare, and journal it. runBatch opens the journal scope so this dashboard write is
+            // visible to wing_history / wing_undo instead of only bumping the unsaved-changes count.
+            const result = await ctx.journal.runBatch("http:set", () => writeAssignments(ctx, baseNode, { [key]: validatedValue }, { confirm: true }));
+            res.json({
+                ok: result.ok,
+                status: result.status,
+                ...(result.raw !== undefined ? { raw: result.raw } : {}),
+                ...(result.batchId ? { batchId: result.batchId } : {}),
+            });
         }
         catch (err) {
             if (err instanceof WingValueError) {
@@ -293,8 +344,27 @@ export function registerWritesRoutes(router, ctx) {
                 assertBulkSetKey(key);
                 return [key, validateNodeValue(`${baseNode}/${key.replace(/\./g, "/")}`, value)];
             }));
-            const ack = await ctx.client.bulkSet(baseNode, validatedAssignments);
-            res.json(ack);
+            // A bulk-set is audible if any one of its keys is. Read each leaf once to decide (the write
+            // itself re-reads them for the journal), so a cosmetic-only bulk-set passes show mode.
+            let audible = false;
+            for (const [key, value] of Object.entries(validatedAssignments)) {
+                const leafPath = `${baseNode}/${key.replace(/\./g, "/")}`;
+                if (isAudibleWrite(leafPath, await previousLeaf(ctx, leafPath), value)) {
+                    audible = true;
+                    break;
+                }
+            }
+            if (!showModeAllows(ctx, audible, confirmFromRequest(req))) {
+                refuseShowModeWrite(res);
+                return;
+            }
+            const result = await ctx.journal.runBatch("http:bulk-set", () => writeAssignments(ctx, baseNode, validatedAssignments, { confirm: true }));
+            res.json({
+                ok: result.ok,
+                status: result.status,
+                ...(result.raw !== undefined ? { raw: result.raw } : {}),
+                ...(result.batchId ? { batchId: result.batchId } : {}),
+            });
         }
         catch (err) {
             if (err instanceof WingValueError) {

@@ -38,9 +38,11 @@ Options
       --public-url <url>  Externally-reachable base URL, the OAuth issuer for remote MCP
                           clients (PUBLIC_URL).
       --stdio             Also serve MCP over stdin/stdout, for a client that spawns this
-                          process itself (MCP_STDIO_ENABLED). Off by default.
-      --no-http           Turn off the dashboard, the REST API and /mcp (MCP_HTTP_ENABLED=0).
-                          On by default, including alongside --stdio.
+                          process itself (MCP_STDIO_ENABLED).
+      --http              Serve the dashboard, the REST API and /mcp (MCP_HTTP_ENABLED=1).
+                           Opt-in: HTTP is OFF by default, because one bearer token grants the
+                           whole console. Alias: --enable-http.
+      --no-http           Explicitly turn HTTP off (MCP_HTTP_ENABLED=0), for compatibility.
       --print-token       Print the auth token (from --config / MCP_CONFIG_PATH, generating
                           and saving one if there is none yet) and exit. The startup banner
                           never prints it.
@@ -51,13 +53,15 @@ Environment
   https://github.com/bawaaaaah/wing-mcp-server/blob/main/docs/install-npm.md
 
 Notes
-  --stdio does not turn HTTP off — the dashboard and /mcp stay up unless --no-http is also
-  given. There is no --http or --no-stdio: stdio defaults off and nothing persists it, so
-  MCP_STDIO_ENABLED=0 already covers the only way it could be on.
+  HTTP is off until you ask for it (--http / MCP_HTTP_ENABLED=1, or a standing
+  server.transports.http: true in the config file), because one bearer token grants the whole
+  console. With no transport chosen at all, stdio is served locally instead — no port is opened.
+  --no-http is kept for compatibility and still works. There is no --no-stdio: MCP_STDIO_ENABLED=0
+  covers the only way it could be on.
 
-  Under a desktop client, pass an absolute --config: the working directory is the client's,
-  not yours, and "./data/config.json" resolving somewhere unexpected (or unwritable) is the
-  most common way a first launch fails.
+  Relative --config / MCP_CONFIG_PATH paths are resolved against the install directory, not the
+  process's working directory (which a desktop client controls). On macOS in particular the cwd is
+  unpredictable, so an absolute path is recommended: --config /absolute/path/data/config.json.
 
   MCP_AUTH_TOKEN has no flag on purpose — a token on the command line is visible to every
   process on the machine. Set it in the environment or an env file. To read the token the
@@ -67,7 +71,7 @@ Notes
   --env, not --env-file: Node keeps "--env-file" for itself and handles it before this process
   starts. It works, but the file is then loaded by Node and a missing one is Node's error.
 
-  The first boot writes a config file (MCP_CONFIG_PATH, ./data/config.json by default) and from
+  The first boot writes a config file (MCP_CONFIG_PATH, <install>/data/config.json by default) and from
   then on that file — not the environment — is the source of truth for the console settings.
 `;
 
@@ -90,6 +94,8 @@ function main(): Promise<void> {
         config: { type: "string" },
         "public-url": { type: "string" },
         stdio: { type: "boolean" },
+        http: { type: "boolean" },
+        "enable-http": { type: "boolean" },
         "no-http": { type: "boolean" },
         "print-token": { type: "boolean" },
       },
@@ -141,6 +147,9 @@ function main(): Promise<void> {
   // Only set when the flag is actually present, so an unset flag never clobbers a variable the
   // caller deliberately set in the environment.
   if (values.stdio) process.env.MCP_STDIO_ENABLED = "1";
+  // Opt-in for the network surface. Applied before --no-http so an explicit off still wins if both
+  // are (accidentally) given.
+  if (values.http || values["enable-http"]) process.env.MCP_HTTP_ENABLED = "1";
   if (values["no-http"]) process.env.MCP_HTTP_ENABLED = "0";
 
   // After the --env files and flags above, so it reads the same config file the server would.

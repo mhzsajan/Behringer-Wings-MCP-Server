@@ -24,6 +24,36 @@ const CORE_PROFILE_GROUPS = [
     "delay",
     "selected-strip",
 ];
+/**
+ * The live-show profile: everything needed to run a show, plus the four show-oriented groups added
+ * for it — verified scene recall, show-state snapshots, FX/ALT convenience and outbound OSC macros.
+ * Deliberately excludes automation (measures live audio), patch/routing setup, and show-management
+ * groups (USB, WING LIVE, presets, scribble) that are not needed on every live call. It also includes
+ * a few read-only essentials (names, selected strip, meter stats).
+ *
+ * HOW TO SELECT: set `MCP_TOOL_PROFILE=show` in the server environment, or set
+ * `"tools": { "profile": "show" }` in data/config.json, or pick "show" on the dashboard's Tools
+ * page / via `PUT /api/tools`. `enable`/`disable` lists still override the profile. `all` remains
+ * the default, so existing installs are unaffected.
+ *
+ * NOTE: docs/configuration.md still says WING ships four profiles; that doc is owned by another
+ * agent and must be updated to five when this batch lands.
+ */
+const SHOW_PROFILE_GROUPS = [
+    "generic",
+    "journal",
+    "channel",
+    "bus-main-matrix",
+    "dca-mutegroup",
+    "names",
+    "selected-strip",
+    "meter-stats",
+    "scenes",
+    "show-scenes",
+    "show-state",
+    "show-fx",
+    "osc-macro",
+];
 function buildProfiles() {
     return [
         {
@@ -37,6 +67,15 @@ function buildProfiles() {
             label: "Core mixing",
             description: "Channels, buses, DCAs, scenes, sends, fades and names — what running a show needs day to day.",
             groups: CORE_PROFILE_GROUPS,
+        },
+        {
+            id: "show",
+            label: "Live show",
+            description: "Channels, buses, DCAs, scenes, verified scene recall, show-state snapshots, FX/ALT, outbound " +
+                "OSC macros, meters, names, history/undo/status and the generic escape hatch — the console " +
+                "layer for a live show. Set MCP_TOOL_PROFILE=show, tools.profile in data/config.json, or pick " +
+                "it on the dashboard's Tools page.",
+            groups: SHOW_PROFILE_GROUPS,
         },
         {
             id: "none",

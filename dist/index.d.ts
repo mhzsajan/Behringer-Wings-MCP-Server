@@ -1,5 +1,16 @@
 import { McpRuntime } from "./core/mcp-runtime.js";
 /**
+ * The directory this server is installed in — the parent of `src/` (or of `dist/` when compiled).
+ * A config path written as `./data/config.json` is resolved against this, not the working directory
+ * of whichever process launched us: a desktop MCP client's cwd is its own, and on macOS an app can
+ * be started from almost anywhere. Anchoring at the install keeps the config — and the preset,
+ * calibration and journal directories derived beside it (see `besideConfig` in wing-plugin.ts) —
+ * in one predictable place regardless of where the process was spawned.
+ */
+export declare const INSTALL_ROOT: string;
+/** Pure form, exported for tests: relative paths anchor at the install root, absolute ones pass through. */
+export declare function resolveConfigPath(raw: string): string;
+/**
  * The auth token this install uses, generated and persisted first when there is none yet — exactly
  * what the server does on boot, so running this before the first start is fine. Backs
  * `wing-mcp-server --print-token`, the sanctioned way to see the token: the startup banner never
