@@ -9,7 +9,7 @@ the exact setup the show depends on.
 > 159 — a small count discrepancy that is being checked), `show` profile available, prebuilt
 > `dist/cli.js`, Node >= 22.6. The console is a WING Rack at **192.168.1.3:2223** (OSC over UDP).
 
-![Illustration of the Behringer WING Compact-class desk](docs/images/wing-compact.svg)
+> **👋 Brand new here? [See the show in 5 simple pictures](docs/EASY-PICTURE.md)** — no technical words, just what you press.![Illustration of the Behringer WING Compact-class desk](docs/images/wing-compact.svg)
 
 ![Illustration of how the desk connects to AI, laptop, phone and router](docs/images/mcp-ai-mix.svg)
 
