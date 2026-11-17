@@ -1,0 +1,4199 @@
+/* --- Theme tokens ---------------------------------------------------------------------------
+   Light by default, dark when the OS asks for it. Every colour below goes through a token so the
+   two themes stay in step; canvases (MeterGrid, RtaSpectrum) read `color` from their element. */
+
+:root {
+  color-scheme: light;
+  font-family:
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+
+  --bg: #f4f5f8;
+  --bg-header: #ffffff;
+  --bg-card: #ffffff;
+  --bg-inset: #f0f2f6;
+  --control-bg: #ffffff;
+  --hover-overlay: rgba(15, 23, 42, 0.05);
+  --text: #171a21;
+  --text-muted: #5b6474;
+  --border-color: #dde1e8;
+  --border-strong: #c3c9d4;
+  --accent: #2f6bff;
+  --accent-soft: rgba(47, 107, 255, 0.12);
+  --accent-contrast: #ffffff;
+  /* Text in the accent / status hues: a shade darker than the fill, so it reads at 4.5:1 or more on
+     the card, the inset background and the matching -soft tint (the fills themselves are 3:1). */
+  --accent-text: #1d55d6;
+  --success-text: #167a42;
+  --error-text: #b42c2c;
+  --warning-text: #8a5700;
+  /* Filled "on" toggles (send on, DCA member) carry --accent-contrast text: 5.4:1 here. */
+  --success-fill: #167a42;
+  --error-fill: #b42c2c;
+  --error: #d43d3d;
+  --error-soft: rgba(212, 61, 61, 0.1);
+  --success: #1f9d55;
+  --success-soft: rgba(31, 157, 85, 0.12);
+  --warning: #c27c0e;
+  --warning-soft: rgba(194, 124, 14, 0.12);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #0e1014;
+    --bg-header: rgb(14, 16, 20);
+    --bg-card: #16191f;
+    --bg-inset: #1c2028;
+    --control-bg: #1c2028;
+    --hover-overlay: rgba(255, 255, 255, 0.06);
+    --text: #e7e9ee;
+    --text-muted: #949cab;
+    --border-color: #2a2f39;
+    --border-strong: #3a414e;
+    --accent: #5b8cff;
+    --accent-soft: rgba(91, 140, 255, 0.16);
+    /* Dark ink on the light fills: 6:1 on the accent, 6:1 on error, 8:1 on success. White was 3.2:1. */
+    --accent-contrast: #0e1014;
+    --accent-text: #7aa3ff;
+    --success-text: #3ec274;
+    --error-text: #f06464;
+    --warning-text: #e0a63a;
+    --success-fill: #3ec274;
+    --error-fill: #f06464;
+    --error: #f06464;
+    --error-soft: rgba(240, 100, 100, 0.14);
+    --success: #3ec274;
+    --success-soft: rgba(62, 194, 116, 0.14);
+    --warning: #e0a63a;
+    --warning-soft: rgba(224, 166, 58, 0.14);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+h3 {
+  font-size: 1.05rem;
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+}
+
+pre code {
+  padding: 0;
+  background: none;
+}
+
+a {
+  color: var(--accent-text);
+}
+
+/* --- Form controls ---------------------------------------------------------------------------
+   Zero-specificity defaults (:where) so every component rule further down still wins; what those
+   rules don't set — font, hover, focus, disabled — comes from here. */
+
+:where(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+}
+
+:where(button) {
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  cursor: pointer;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  transition:
+    box-shadow 0.12s ease,
+    border-color 0.12s ease,
+    background-color 0.12s ease;
+}
+
+/* An inset overlay rather than a background change, so it shades filled (accent, mute) buttons
+   and plain ones alike without overriding their colour. */
+button:not(:disabled):hover {
+  box-shadow: inset 0 0 0 999px var(--hover-overlay);
+}
+
+button:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+:where(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+}
+
+input:not([type="checkbox"], [type="radio"], [type="range"]):hover,
+select:hover,
+textarea:hover {
+  border-color: var(--border-strong);
+}
+
+input[type="checkbox"],
+input[type="radio"],
+input[type="range"] {
+  accent-color: var(--accent);
+}
+
+input[type="checkbox"] {
+  width: 1rem;
+  height: 1rem;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.button--primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 500;
+}
+
+/* Destructive confirm: the error hue, dark enough for white text in light mode (6.3:1), with dark
+   ink on the lighter red in dark mode (6.1:1). */
+.button--danger {
+  background: var(--error-fill, var(--error));
+  border-color: var(--error-fill, var(--error));
+  color: var(--accent-contrast);
+  font-weight: 500;
+}
+
+/* --- Confirm dialog ------------------------------------------------------------------------- */
+
+.confirm-dialog {
+  width: min(28rem, calc(100vw - 2rem));
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  color: var(--text);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+}
+
+.confirm-dialog::backdrop {
+  background: rgba(10, 12, 16, 0.55);
+}
+
+.confirm-dialog__body {
+  padding: 1.25rem 1.25rem 1rem;
+}
+
+.confirm-dialog__title {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.confirm-dialog__message {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.confirm-dialog__message p {
+  margin: 0 0 0.5rem;
+}
+
+.confirm-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+/* --- Skip link: off-screen until focused ---------------------------------------------------- */
+
+.skip-link {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 500;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: none;
+}
+
+.layout__content:focus {
+  outline: none;
+}
+
+/* --- App shell ------------------------------------------------------------------------------ */
+
+.layout {
+  min-height: 100vh;
+}
+
+.layout__header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--bg-header);
+  backdrop-filter: saturate(180%) blur(12px);
+  -webkit-backdrop-filter: saturate(180%) blur(12px);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.layout__header-inner {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0.65rem 1.5rem;
+}
+
+.layout__brand {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: inherit;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+.layout__logo {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.layout__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.layout__nav {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.layout__nav-link {
+  padding: 0.4rem 0.8rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.layout__nav-link:hover {
+  color: var(--text);
+  background: var(--hover-overlay);
+}
+
+.layout__nav-link--active,
+.layout__nav-link--active:hover {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+
+.layout__status {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+.layout__sign-out {
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  padding: 0.4rem 0.6rem;
+}
+
+.layout__sign-out:not(:disabled):hover {
+  color: var(--text);
+}
+
+.layout__content {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 1.75rem 1.5rem 4rem;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--text-muted);
+  background: var(--bg-inset);
+}
+
+.status-pill__short {
+  display: none;
+}
+
+.status-pill__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status-pill--ok {
+  color: var(--success-text);
+  background: var(--success-soft);
+}
+
+.status-pill--warn {
+  /* The warning colour on its soft background is 3:1 in light mode: the text is the body colour, the dot keeps the warning one. */
+  color: var(--text);
+  background: var(--warning-soft);
+}
+
+.status-pill--warn .status-pill__dot {
+  background: var(--warning);
+  animation: status-pulse 1.2s ease-in-out infinite;
+}
+
+.status-pill--error {
+  color: var(--error-text);
+  background: var(--error-soft);
+}
+
+@keyframes status-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (max-width: 760px) {
+  .layout__header-inner {
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    padding: 0.6rem 1rem 0;
+  }
+
+  .layout__status {
+    margin-left: auto;
+  }
+
+  /* The nav drops to its own full-width row, scrolling sideways rather than wrapping. */
+  .layout__nav {
+    order: 3;
+    flex-basis: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 0.5rem;
+    margin: 0 -1rem;
+    padding-inline: 1rem;
+  }
+
+  .layout__nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .layout__content {
+    padding: 1.25rem 1rem 3rem;
+  }
+
+  /* The full label gives way to one word ("Online") — kept in the accessibility tree via the
+     visually hidden long label, so a screen reader still hears "WING connected". */
+  .status-pill__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .status-pill__short {
+    display: inline;
+  }
+
+  .status-pill {
+    padding: 0.3rem 0.55rem;
+  }
+}
+
+/* --- Pages & cards -------------------------------------------------------------------------- */
+
+.page h1 {
+  margin: 0 0 1.25rem;
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.page > p {
+  color: var(--text-muted);
+  max-width: 70ch;
+}
+
+.page__header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.25rem;
+}
+
+.page__header h1 {
+  margin: 0;
+}
+
+.page__subtitle {
+  margin: 0.25rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.card {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+  padding: 1.25rem 1.4rem;
+  margin-bottom: 1.25rem;
+}
+
+.card h3 {
+  margin-top: 0;
+}
+
+/* A card nested in another (e.g. link status inside the config card) sits flat on an inset tone. */
+.card .card {
+  background: var(--bg-inset);
+  box-shadow: none;
+  margin: 1.25rem 0 0;
+}
+
+.card p {
+  margin-top: 0;
+}
+
+.card > p:last-child {
+  margin-bottom: 0;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+  min-width: 0;
+}
+
+.stat__label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.stat__value {
+  font-size: 1.3rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stat__hint {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.kv-list {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.4rem 1.25rem;
+  margin: 0;
+}
+
+.kv-list dt {
+  color: var(--text-muted);
+}
+
+.kv-list dd {
+  margin: 0;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.plugin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.plugin-table th,
+.plugin-table td {
+  text-align: left;
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: middle;
+}
+
+.plugin-table th {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.plugin-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.error {
+  color: var(--error-text);
+}
+
+.code-block {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.code-block pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  background: var(--bg-inset);
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.copy-button {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+}
+
+.success {
+  color: var(--success-text);
+}
+
+.health-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.health-badge__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.health-badge--healthy {
+  color: var(--success-text);
+  background: var(--success-soft);
+}
+
+.health-badge--degraded {
+  color: var(--warning-text);
+  background: var(--warning-soft);
+}
+
+.health-badge--error {
+  color: var(--error-text);
+  background: var(--error-soft);
+}
+
+/* --- Tabs: a segmented control that scrolls sideways when it runs out of room --------------- */
+
+.tabs {
+  display: flex;
+  gap: 0.2rem;
+  margin-bottom: 1.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  background: var(--bg-inset);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.tabs__button {
+  flex-shrink: 0;
+  padding: 0.35rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.tabs__button:not(:disabled):hover {
+  color: var(--text);
+}
+
+.tabs__button--active {
+  background: var(--bg-card);
+  border-color: var(--border-color);
+  color: var(--text);
+  box-shadow: var(--shadow-card);
+}
+
+.tabs--sub {
+  align-items: center;
+  width: auto;
+  flex-wrap: wrap;
+  border: none;
+  background: none;
+  padding: 0;
+  gap: 0.35rem;
+}
+
+.tabs--sub .tabs__button {
+  border-color: var(--border-color);
+  background: var(--control-bg);
+  padding: 0.3rem 0.75rem;
+  font-size: 0.85rem;
+}
+
+.tabs--sub .tabs__button--active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  box-shadow: none;
+}
+
+.mixer-refresh {
+  margin-left: auto;
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  color: inherit;
+  cursor: pointer;
+}
+
+.mixer-stage-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.mixer-stage-group h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  opacity: 0.75;
+}
+
+.mixer-strip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.mixer-strip {
+  display: grid;
+  grid-template-columns: 2rem 9.5rem 8.6rem 1fr 1fr;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.mixer-strip--compact {
+  grid-template-columns: 2rem 8rem 4.5rem minmax(0, 1fr);
+}
+
+.mixer-strip--routing {
+  grid-template-columns: 9rem 4.5rem 4.5rem 1fr 1fr;
+}
+
+.mixer-strip--main-routing {
+  grid-template-columns: 9rem 4.5rem 4.5rem 1fr;
+}
+
+.mixer-routing__mode {
+  padding: 0.3rem 0.4rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--control-bg);
+  color: inherit;
+  font-size: 0.8rem;
+}
+
+.mixer-strip__index {
+  opacity: 0.6;
+  font-size: 0.8rem;
+}
+
+.mixer-strip__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mixer-mute {
+  padding: 0.3rem 0.7rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--control-bg);
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
+.mixer-mute--active {
+  background: var(--error);
+  border-color: var(--error);
+  color: var(--accent-contrast);
+}
+
+.mixer-mute--on {
+  background: var(--success-fill);
+  border-color: var(--success-fill);
+  color: var(--accent-contrast);
+}
+
+.mixer-routing {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.mixer-routing__select {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  max-width: 320px;
+}
+
+.mixer-routing__select select {
+  padding: 0.4rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--control-bg);
+  color: inherit;
+}
+
+.mixer-fade-actions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.mixer-routing__select-row {
+  display: flex;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.mixer-processing {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.mixer-processing-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.mixer-processing-card__header h3 {
+  margin: 0;
+}
+
+/* Wide screens: the blocks of one strip sit two abreast instead of one 3000px column. */
+@media (min-width: 1100px) {
+  .mixer-processing .mixer-stage-groups {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 1rem;
+  }
+}
+
+.mixer-groups__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 0.5rem;
+}
+
+/* Membership is not told by colour alone: a member's button also carries a check mark. */
+.mixer-groups__row .mixer-mute[aria-pressed="true"]::before {
+  content: "✓";
+  margin-right: 0.2em;
+}
+
+.mixer-groups__row .param-field__label {
+  width: 4.5rem;
+  flex-shrink: 0;
+}
+
+.mixer-groups__row .mixer-mute {
+  min-width: 2.2rem;
+}
+
+.param-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.param-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.param-field__label {
+  font-size: 0.75rem;
+  opacity: 0.6;
+  width: 6rem;
+  flex-shrink: 0;
+}
+
+.param-field select,
+.param-field input {
+  padding: 0.35rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--control-bg);
+  color: inherit;
+  flex: 1;
+  min-width: 0;
+}
+
+.param-field--readonly {
+  opacity: 0.55;
+}
+
+.param-field__value {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Why a field's last write did not take, under the control (past its 6rem label). */
+.param-field__error {
+  margin: -0.25rem 0 0;
+  padding-left: 6.5rem;
+  font-size: 0.75rem;
+}
+
+.eq-band .param-field__error {
+  margin: 0;
+  padding-left: 0;
+}
+
+.slider-control {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.slider-control__label {
+  font-size: 0.75rem;
+  opacity: 0.6;
+  width: 2.6rem;
+  flex-shrink: 0;
+}
+
+.slider-control input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.slider-control__value {
+  font-size: 0.78rem;
+  width: 4.2rem;
+  flex-shrink: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.discover {
+  margin-bottom: 1.25rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.discover > button {
+  padding: 0.4rem 1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--control-bg);
+  color: inherit;
+  cursor: pointer;
+}
+
+.discover-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-width: 480px;
+}
+
+.discover-list button {
+  width: 100%;
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  color: inherit;
+  cursor: pointer;
+}
+
+.discover-list button:hover {
+  border-color: var(--accent);
+}
+
+.json-schema-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  max-width: 480px;
+}
+
+.json-schema-form__group {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 0.75rem;
+}
+
+.json-schema-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+label.json-schema-form__field--checkbox {
+  display: inline-flex;
+}
+
+.json-schema-form__field--checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.json-schema-form input,
+.json-schema-form select {
+  padding: 0.4rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--control-bg);
+  color: inherit;
+}
+
+.json-schema-form__save {
+  align-self: flex-start;
+  padding: 0.5rem 1.25rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  cursor: pointer;
+}
+
+.meters-status {
+  opacity: 0.6;
+  font-size: 0.85rem;
+}
+
+.meter-grid-canvas {
+  display: block;
+  width: 100%;
+  margin-bottom: 1.5rem;
+  /* MeterGrid draws its labels and values in this colour, read on resize. */
+  color: inherit;
+}
+
+.rta-source {
+  margin-bottom: 0.75rem;
+}
+
+.rta-source .param-field select,
+.rta-source .param-field input {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+.rta-source .param-field input[type="number"] {
+  width: 4rem;
+}
+
+.rta-spectrum {
+  height: 10rem;
+  padding: 0.5rem;
+  margin-bottom: 1.5rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+}
+
+.rta-spectrum__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* The bars are drawn in this colour (read once by RtaSpectrum, and again on resize). */
+  color: var(--accent-text);
+}
+
+.meter-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  width: 3rem;
+}
+
+.meter-bar__label {
+  font-size: 0.75rem;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.meter-bar__track {
+  --meter-track-height: 8rem;
+  width: 1.1rem;
+  height: var(--meter-track-height);
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  background: rgba(127, 127, 127, 0.15);
+}
+
+.meter-bar__fill {
+  width: 100%;
+  /* backgroundImage (the fixed color scale) is set inline per-reading by MeterBar.tsx; sizing it
+     to the track's own fixed height and anchoring it to the bottom (which is also this fill's own
+     anchor, via the track's align-items: flex-end) keeps every color at a fixed absolute position
+     on the track regardless of how tall the fill itself currently is. */
+  background-repeat: no-repeat;
+  background-position: bottom;
+  background-size: 100% var(--meter-track-height);
+}
+
+.meter-bar__value {
+  font-size: 0.7rem;
+  opacity: 0.8;
+}
+
+.scene-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.scene-list__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.scene-list__item--current {
+  border-color: var(--accent);
+}
+
+.scene-list__item button {
+  padding: 0.3rem 0.9rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--control-bg);
+  color: inherit;
+  cursor: pointer;
+}
+
+.token-gate {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 1rem;
+  background: radial-gradient(60rem 30rem at 50% -10%, var(--accent-soft), transparent 70%), var(--bg);
+}
+
+.token-gate--loading {
+  color: var(--text-muted);
+}
+
+.token-gate__form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  width: 100%;
+  max-width: 380px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+  padding: 2rem 1.75rem;
+}
+
+.token-gate__brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  text-align: center;
+  margin-bottom: 0.25rem;
+}
+
+.token-gate__brand .layout__logo {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-lg);
+}
+
+.token-gate__form h1 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+
+.token-gate__form p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.token-gate__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.token-gate__hint {
+  font-weight: 400;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.token-gate__hint code {
+  white-space: nowrap;
+}
+
+.token-gate__form input {
+  padding: 0.55rem 0.7rem;
+}
+
+.token-gate__separator {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.8rem;
+}
+
+.token-gate__separator::before,
+.token-gate__separator::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--border-color);
+}
+
+.token-gate__form button {
+  padding: 0.6rem;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 500;
+}
+
+.token-gate__form .error {
+  color: var(--error-text);
+}
+
+.passkey-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.passkey-add input {
+  flex: 1;
+  min-width: 12rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--control-bg);
+  color: inherit;
+}
+
+.auto-eq h4 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 0.95rem;
+}
+
+.auto-eq__notice {
+  margin-top: 0;
+  opacity: 0.8;
+}
+
+.auto-eq button {
+  padding: 0.4rem 1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--control-bg);
+  color: inherit;
+  cursor: pointer;
+}
+
+.auto-eq button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.auto-eq select,
+.auto-eq input[type="number"],
+.auto-eq textarea {
+  padding: 0.35rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--control-bg);
+  color: inherit;
+  font: inherit;
+}
+
+.auto-eq__zones {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  align-items: flex-start;
+}
+
+.auto-eq__zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.auto-eq__zone input[type="number"] {
+  width: 5.5rem;
+}
+
+.auto-eq__cuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  flex-basis: 100%;
+  padding-left: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.auto-eq__cut {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  opacity: 0.85;
+}
+
+.auto-eq__target {
+  display: flex;
+  gap: 1rem;
+}
+
+.auto-eq__curve {
+  display: block;
+  width: 100%;
+  max-width: 16rem;
+  margin-top: 0.5rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.auto-eq__advanced {
+  margin-top: 1.25rem;
+}
+
+.auto-eq__advanced summary {
+  cursor: pointer;
+}
+
+.auto-eq__advanced-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.5rem 1rem;
+  margin-top: 0.5rem;
+}
+
+.auto-eq__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+.auto-eq button.auto-eq__primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.auto-eq__result {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.auto-eq__chart {
+  margin: 0 0 1rem;
+}
+
+.auto-eq__chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.auto-eq__zone-band {
+  fill: currentColor;
+  opacity: 0.05;
+}
+
+.auto-eq__zone-band--alt {
+  opacity: 0.1;
+}
+
+.auto-eq__grid {
+  stroke: currentColor;
+  opacity: 0.12;
+}
+
+.auto-eq__zero {
+  stroke: currentColor;
+  opacity: 0.35;
+}
+
+.auto-eq__axis {
+  fill: currentColor;
+  opacity: 0.6;
+  font-size: 10px;
+}
+
+.auto-eq__gain {
+  fill: var(--accent);
+  opacity: 0.5;
+}
+
+.auto-eq__line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.auto-eq__line--target {
+  stroke: currentColor;
+  opacity: 0.5;
+  stroke-dasharray: 4 3;
+}
+
+.auto-eq__line--before {
+  stroke: var(--warning);
+}
+
+.auto-eq__line--after {
+  stroke: var(--accent);
+}
+
+.auto-eq__line--deg0 {
+  stroke: var(--accent);
+}
+
+.auto-eq__line--deg90 {
+  stroke: var(--warning);
+}
+
+.auto-eq__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+
+.auto-eq__key::before {
+  content: "";
+  display: inline-block;
+  width: 1rem;
+  height: 0;
+  margin-right: 0.35rem;
+  vertical-align: middle;
+  border-top: 2px solid currentColor;
+}
+
+.auto-eq__key--before::before {
+  border-top-color: var(--warning);
+}
+
+.auto-eq__key--after::before {
+  border-top-color: var(--accent);
+}
+
+.auto-eq__key--target::before {
+  border-top-style: dashed;
+}
+
+.auto-eq__key--deg0::before {
+  border-top-color: var(--accent);
+}
+
+.auto-eq__key--deg90::before {
+  border-top-color: var(--warning);
+}
+
+.auto-eq__key--gain::before {
+  height: 0.6rem;
+  border-top: none;
+  background: var(--accent);
+  opacity: 0.6;
+}
+
+.auto-eq__zone-result h4 {
+  margin-bottom: 0.25rem;
+}
+
+.auto-eq__bands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.auto-eq__band {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.auto-eq__band--clamped {
+  border-color: var(--warning);
+}
+
+.auto-eq__mic-calibration {
+  margin-top: 0.5rem;
+}
+
+.auto-eq__orientation {
+  margin: 0.5rem 0 0 6.5rem;
+  font-size: 0.9rem;
+}
+
+.auto-eq__mics {
+  margin-top: 0.75rem;
+}
+
+.auto-eq__mic-table {
+  margin-bottom: 0.75rem;
+}
+
+.auto-eq__mic-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.auto-eq__mic-actions button + button {
+  margin-left: 0.35rem;
+}
+
+.auto-eq__mic-editor {
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+}
+
+.auto-eq__mic-editor h4 {
+  margin-top: 0;
+}
+
+.auto-eq__mic-fields {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 28rem;
+  margin-bottom: 0.75rem;
+}
+
+.auto-eq__mic-editor input[type="text"] {
+  padding: 0.35rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--control-bg);
+  color: inherit;
+  font: inherit;
+}
+
+.auto-eq__curve-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  margin-bottom: 0.6rem;
+}
+
+.auto-eq__curve-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.auto-eq__file {
+  position: relative;
+  padding: 0.4rem 1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  cursor: pointer;
+}
+
+.auto-eq__file:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.auto-eq__file--busy {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.auto-eq__file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 600px) {
+  .auto-eq__orientation {
+    margin-left: 0;
+    flex-wrap: wrap;
+  }
+
+  .auto-eq__mic-table td {
+    display: block;
+    border-bottom: none;
+  }
+
+  .auto-eq__mic-table tr {
+    display: block;
+    border-bottom: 1px solid var(--border-color);
+  }
+
+  .auto-eq__mic-actions {
+    text-align: left;
+  }
+}
+
+/* --- Tools page (server.tools visibility) ------------------------------------------------- */
+
+.tools-total {
+  font-size: 1rem;
+}
+
+.tools-total__all {
+  opacity: 0.7;
+  font-size: 0.9rem;
+}
+
+.tools-warning {
+  color: var(--accent-text);
+}
+
+.tools-profiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0;
+}
+
+.tools-profiles__button {
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--control-bg);
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.tools-profiles__button--active {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.tools-actions {
+  display: flex;
+  gap: 0.6rem;
+  margin: 0.75rem 0 0.5rem;
+}
+
+.tools-actions button {
+  padding: 0.5rem 1.25rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--control-bg);
+  color: inherit;
+  cursor: pointer;
+}
+
+.tools-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.tools-note {
+  opacity: 0.7;
+  font-size: 0.85rem;
+  margin-top: 0.75rem;
+}
+
+.tool-group-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.tool-group-list__item {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.75rem;
+}
+
+.tool-group-list__row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.tool-group-list__meta {
+  opacity: 0.7;
+  font-size: 0.85rem;
+}
+
+.tool-group-list__expand {
+  margin-left: auto;
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: var(--control-bg);
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
+.tool-group-list__description {
+  margin: 0.4rem 0 0;
+  opacity: 0.7;
+  font-size: 0.85rem;
+}
+
+.tool-list {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0.6rem 0 0;
+  border-top: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.tool-list__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.tool-list__meta {
+  opacity: 0.6;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 600px) {
+  .tool-group-list__row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .tool-group-list__expand {
+    margin-left: 0;
+  }
+}
+
+/* --- Second pass: mixer strips, forms, sections ------------------------------------------- */
+
+/* Controls a step smaller than body text, so a select sits level with the buttons beside it. */
+:where(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
+  font-size: 0.875rem;
+}
+
+.card > h3:not(:first-child),
+.card__section-title {
+  margin-top: 1.75rem;
+}
+
+.mixer-stage-group h3 {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.mixer-strip {
+  position: relative;
+  background: var(--bg-card);
+  border-left: 3px solid var(--strip-color, var(--border-color));
+  transition: border-color 0.12s ease;
+}
+
+.mixer-strip:hover {
+  border-color: var(--border-strong);
+  border-left-color: var(--strip-color, var(--border-strong));
+}
+
+.mixer-strip__index {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.mixer-strip__name {
+  font-weight: 500;
+}
+
+.mixer-strip__name--empty {
+  font-weight: 400;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.mixer-mute {
+  font-weight: 500;
+}
+
+.slider-control__label {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.slider-control__value {
+  color: var(--text-muted);
+}
+
+/* Field rows: a label column, then controls that keep a readable width instead of the full card. */
+.param-field select,
+.param-field input:not([type="checkbox"], [type="radio"], [type="range"]) {
+  max-width: 26rem;
+}
+
+.param-field input[type="checkbox"] {
+  flex: 0 0 auto;
+}
+
+.param-field__label {
+  color: var(--text-muted);
+  opacity: 1;
+  font-weight: 500;
+}
+
+.mixer-routing__select > span {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.mixer-routing__select-row {
+  align-items: flex-end;
+}
+
+.mixer-routing__select-row .mixer-refresh {
+  align-self: flex-end;
+}
+
+.mixer-fade-actions {
+  flex-wrap: wrap;
+  margin: 0.75rem 0;
+}
+
+.form-stack {
+  max-width: 36rem;
+}
+
+.form-stack__submit {
+  margin-top: 0.75rem;
+}
+
+.json-schema-form {
+  max-width: 34rem;
+  gap: 1rem;
+}
+
+.json-schema-form__field > span {
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.json-schema-form__field--checkbox {
+  align-items: flex-start;
+}
+
+.json-schema-form__field--checkbox input {
+  margin-top: 0.2rem;
+}
+
+.json-schema-form__field--checkbox > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.json-schema-form__help {
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.json-schema-form__save {
+  font-weight: 500;
+  padding: 0.45rem 1.4rem;
+}
+
+.scene-list__item {
+  gap: 0.75rem;
+  background: var(--bg-card);
+}
+
+.scene-list__item--current {
+  background: var(--accent-soft);
+}
+
+.scene-list__label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.scene-list__label small {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.meters-status.status-pill,
+.card > .status-pill {
+  margin: 0 0 1rem;
+}
+
+.kv-list + .mixer-fade-actions,
+.kv-list + .scene-list {
+  margin-top: 1rem;
+}
+
+/* Tablets: with five columns the fader and pan got ~38px each at 768px. A channel strip becomes two
+   lines instead — number, name and buttons, then fader and pan side by side at half the row each. */
+@media (min-width: 761px) and (max-width: 1024px) {
+  .mixer-strip:not(.mixer-strip--compact, .mixer-strip--routing, .mixer-strip--main-routing, .mixer-strip--stage) {
+    grid-template-columns: 2rem minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 0.4rem 0.75rem;
+  }
+
+  .mixer-strip:not(.mixer-strip--compact, .mixer-strip--routing, .mixer-strip--main-routing, .mixer-strip--stage)
+    > .mixer-strip__identity {
+    grid-column: span 2;
+  }
+
+  .mixer-strip:not(.mixer-strip--compact, .mixer-strip--routing, .mixer-strip--main-routing, .mixer-strip--stage)
+    > .slider-control {
+    grid-column: span 2;
+  }
+}
+
+/* Phones: a strip becomes two lines — number, name and mute, then its sliders full width. */
+@media (max-width: 760px) {
+  .mixer-strip,
+  .mixer-strip--routing,
+  .mixer-strip--main-routing {
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+    gap: 0.4rem 0.6rem;
+  }
+
+  .mixer-strip > .slider-control {
+    grid-column: 1 / -1;
+  }
+
+  .mixer-strip--compact {
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+  }
+
+  .mixer-strip--routing,
+  .mixer-strip--main-routing {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  /* The section buttons scroll sideways on their own, fading out at the edge, so a trailing
+     button (Refresh) keeps its place instead of being scrolled over. */
+  .tabs--sub {
+    flex-wrap: nowrap;
+    overflow: visible;
+  }
+
+  .tabs--sub > .tabs__list {
+    flex: 1 1 auto;
+    overflow-x: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+  }
+
+  .tabs--sub > .tabs__list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tabs--sub > .mixer-refresh {
+    flex-shrink: 0;
+    padding-inline: 0.75rem;
+  }
+
+  .card {
+    padding: 1rem;
+  }
+
+  .param-field {
+    flex-wrap: wrap;
+  }
+
+  .param-field__error {
+    padding-left: 0;
+  }
+}
+
+.card > .status-pill + h3 {
+  margin-top: 0.5rem;
+}
+
+/* --- Third pass: processing blocks, scenes, media ----------------------------------------- */
+
+/* Each processing block (EQ, gate, dynamics, inserts, delay…) reads as its own panel. */
+.mixer-processing > .mixer-stage-group,
+.mixer-processing .mixer-stage-groups > .mixer-stage-group {
+  padding: 0.9rem 1rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  background: var(--bg-inset);
+}
+
+.mixer-processing .mixer-stage-group .mixer-strip,
+.mixer-processing .mixer-stage-group .scene-list__item {
+  background: var(--bg-card);
+}
+
+.mixer-processing-card__header h3 {
+  margin: 0;
+}
+
+/* Wide screens: the blocks of one strip sit two abreast instead of one 3000px column. */
+@media (min-width: 1100px) {
+  .mixer-processing .mixer-stage-groups {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 1rem;
+  }
+}
+
+/* Sliders line up with the select and button rows around them: same label column, room for kHz. */
+.param-panel .slider-control {
+  max-width: 44rem;
+}
+
+.param-panel .slider-control__label {
+  width: 6rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.param-panel .slider-control__value {
+  width: 5.5rem;
+}
+
+.mixer-fade-actions .mixer-mute {
+  font-size: 0.875rem;
+}
+
+.scene-list__index {
+  display: inline-block;
+  min-width: 1.5rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.scene-list__item--current .scene-list__label small {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.scene-list + .param-field,
+.scene-list + .error + .param-field,
+.scene-tag {
+  margin-top: 1rem;
+}
+
+.mixer-stage-groups > .card {
+  margin-bottom: 0;
+}
+
+@media (max-width: 760px) {
+  .mixer-processing > .mixer-stage-group,
+  .mixer-processing .mixer-stage-groups > .mixer-stage-group {
+    padding: 0.75rem;
+  }
+
+  .param-panel .slider-control__label {
+    width: 4.5rem;
+  }
+}
+
+/* --- Tools page ----------------------------------------------------------------------------- */
+
+.page__subtitle code {
+  font-size: 0.82em;
+}
+
+.tool-group-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  align-items: start;
+  gap: 0.6rem;
+}
+
+.tool-group-list__item {
+  background: var(--bg-card);
+  transition: border-color 0.12s ease;
+}
+
+.tool-group-list__item:hover {
+  border-color: var(--border-strong);
+}
+
+.tool-group-list__label {
+  font-weight: 600;
+}
+
+.tool-group-list__meta {
+  font-variant-numeric: tabular-nums;
+  opacity: 1;
+  color: var(--text-muted);
+}
+
+.tool-group-list__description {
+  opacity: 1;
+  color: var(--text-muted);
+}
+
+.tool-list__item {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+}
+
+.tool-list__meta {
+  font-family: inherit;
+}
+
+.tools-profiles__button {
+  font-weight: 500;
+}
+
+.tools-profiles__button--active {
+  background: var(--accent-soft);
+}
+
+/* Floats at the bottom of the page while there's something to save. */
+.save-bar {
+  position: sticky;
+  bottom: 1rem;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
+  font-size: 0.9rem;
+}
+
+.save-bar__actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+@media (max-width: 600px) {
+  .tool-group-list__row {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .tool-group-list__expand {
+    margin-left: auto;
+  }
+}
+
+/* --- Connect page -------------------------------------------------------------------------- */
+
+.page__section-head h3 {
+  margin: 1.75rem 0 0.75rem;
+}
+
+/* The copy button sits in the code block's corner instead of beside it. */
+.code-block {
+  position: relative;
+}
+
+.code-block pre {
+  padding-right: 5rem;
+}
+
+.code-block .copy-button {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  padding: 0.25rem 0.65rem;
+  font-size: 0.75rem;
+}
+
+.kv-list dd code {
+  font-size: 0.85rem;
+}
+
+.kv-list dd .copy-button,
+.kv-list dd .mixer-mute {
+  padding: 0.15rem 0.6rem;
+  font-size: 0.75rem;
+  vertical-align: middle;
+}
+
+.card ol,
+.card ul:not([class]) {
+  padding-left: 1.25rem;
+}
+
+.card ol li,
+.card ul:not([class]) li {
+  margin: 0.3rem 0;
+}
+
+/* Group header: checkbox + name, its counts under it, the expand button on the right. */
+.tool-group-list__row,
+.tool-group-list__row:where(*) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "label expand"
+    "meta expand";
+  align-items: center;
+  gap: 0.1rem 0.75rem;
+}
+
+.tool-group-list__row > label {
+  grid-area: label;
+}
+
+.tool-group-list__row > .tool-group-list__meta {
+  grid-area: meta;
+  padding-left: 1.5rem;
+  font-size: 0.78rem;
+}
+
+.tool-group-list__row > .tool-group-list__expand {
+  grid-area: expand;
+  margin-left: 0;
+}
+
+.tool-group-list__description {
+  padding-left: 1.5rem;
+}
+
+/* --- EQ response curve ------------------------------------------------------------------- */
+
+.eq-curve {
+  margin: 0 0 0.75rem;
+  max-width: 44rem;
+}
+
+.eq-curve svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.eq-curve__grid {
+  stroke: var(--border-color);
+  stroke-width: 1;
+}
+
+.eq-curve__zero {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.eq-curve__axis {
+  fill: var(--text-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.eq-curve__area {
+  fill: var(--accent);
+  opacity: 0.12;
+}
+
+.eq-curve__line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.eq-curve__band {
+  fill: var(--accent);
+  stroke: var(--bg-card);
+  stroke-width: 2;
+}
+
+.eq-curve__hover line {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.eq-curve__hover circle {
+  fill: var(--bg-card);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.eq-curve--bypassed .eq-curve__line,
+.eq-curve--bypassed .eq-curve__band {
+  stroke: var(--text-muted);
+}
+
+.eq-curve--bypassed .eq-curve__band,
+.eq-curve--bypassed .eq-curve__area {
+  fill: var(--text-muted);
+}
+
+.eq-curve figcaption {
+  margin-top: 0.3rem;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.eq-curve__readout {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.meter-group + .meter-group {
+  margin-top: 0.5rem;
+}
+
+.meter-group__title {
+  margin: 0 0 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.meter-group .meter-grid-canvas {
+  margin-bottom: 1rem;
+}
+
+/* --- Per-row level meter in the mixer ----------------------------------------------------- */
+
+.mixer-strip__identity {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+/* The track carries the fixed colour scale (-60..+6 dB: green, amber from -18, red from -3); a
+   cover on the right hides what is above the current level, so a height is always one colour. */
+.strip-meter {
+  --level: 0;
+  position: relative;
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: linear-gradient(to right, #3aa657 0%, #3aa657 63.6%, #d69e2e 63.6%, #d69e2e 86.4%, #e05252 86.4%);
+}
+
+.strip-meter::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 calc(var(--level) * 100%);
+  background: var(--border-color);
+  transition: left 0.08s linear;
+}
+
+/* Peak-hold marker: a 2px tick at the highest recent level. */
+.strip-meter::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--peak, 0) * 100% - 2px);
+  width: 2px;
+  background: var(--text-muted);
+  opacity: calc(min(1, var(--peak, 0) * 20));
+}
+
+/* At or over 0 dBFS the marker turns red, so a clip is visible for the hold time. */
+.strip-meter--clip::before {
+  background: #e05252;
+}
+
+/* --- Overview: console summary ------------------------------------------------------------- */
+
+.section-title {
+  margin: 1.75rem 0 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.stat__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+
+.stat__actions button {
+  padding: 0.25rem 0.65rem;
+  font-size: 0.8rem;
+}
+
+.stat__link {
+  margin-left: auto;
+  font-size: 0.8rem;
+  text-decoration: none;
+}
+
+.stat__link:hover {
+  text-decoration: underline;
+}
+
+.state-chip {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+  background: var(--bg-inset);
+}
+
+.state-chip--on {
+  color: var(--success-text);
+  background: var(--success-soft);
+}
+
+.state-chip--rec {
+  color: var(--error-text);
+  background: var(--error-soft);
+}
+
+/* The mixer's section tabs share a row with its Refresh button. */
+.tabs__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .tabs__list {
+    flex-wrap: nowrap;
+  }
+}
+
+.status-pill--show {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  text-decoration: none;
+}
+
+@media (max-width: 760px) {
+  /* A bare dot says nothing here: show mode keeps its word on phones. */
+  .status-pill--show .status-pill__label {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+
+  .status-pill--show {
+    padding: 0.2rem 0.6rem;
+  }
+}
+
+/* --- WING strip icons --------------------------------------------------------------------- */
+
+.wing-icon {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 1.15rem;
+  height: 1.15rem;
+  color: var(--text-muted);
+}
+
+.wing-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+
+
+
+
+.mixer-strip__name-line {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.icon-picker__current {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+}
+
+.icon-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 2.4rem);
+  gap: 0.3rem;
+  flex-basis: 100%;
+  padding-left: 6.5rem;
+}
+
+.icon-picker__option {
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  padding: 0;
+}
+
+.icon-picker__option .wing-icon {
+  width: 1.4rem;
+  height: 1.4rem;
+  color: var(--text);
+}
+
+.icon-picker__option--selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.icon-picker__option--selected .wing-icon {
+  color: var(--accent-text);
+}
+
+.icon-picker__none {
+  color: var(--text-muted);
+}
+
+@media (max-width: 760px) {
+  .icon-picker {
+    padding-left: 0;
+  }
+}
+
+.param-field--wrap {
+  flex-wrap: wrap;
+}
+
+/* --- Fourth pass: EQ bands, live dynamics ---------------------------------------------------- */
+
+/* A small two-or-three-way switch inside a card header. */
+.segmented {
+  display: inline-flex;
+  gap: 0.15rem;
+  padding: 0.15rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+}
+
+.segmented__option {
+  padding: 0.2rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.segmented__option:not(:disabled):hover {
+  color: var(--text);
+}
+
+.segmented__option[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.mixer-processing-card__header {
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.mixer-processing .mixer-stage-groups > .mixer-stage-group--wide {
+  grid-column: 1 / -1;
+}
+
+/* The EQ's bands, one column each under the curve. */
+.eq-bands {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+}
+
+.eq-band {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.6rem 0.7rem 0.7rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+}
+
+.eq-band__title {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 0.1rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* In a band column a slider gets its own line: label and value above, track below. */
+.eq-band .slider-control {
+  flex-wrap: wrap;
+  gap: 0.15rem 0.5rem;
+  max-width: none;
+}
+
+.param-panel .eq-band .slider-control__label {
+  width: auto;
+  flex: 1;
+}
+
+.param-panel .eq-band .slider-control__value {
+  width: auto;
+}
+
+.eq-band .slider-control input[type="range"] {
+  order: 3;
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.eq-band .param-field {
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+
+.eq-band .param-field__label {
+  width: auto;
+  flex: 1;
+}
+
+.eq-band .param-field select {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+/* Live gain reduction: the meter beside the readout and the automatic-setup form. */
+.dyn-live {
+  display: flex;
+  gap: 1.25rem;
+  align-items: flex-start;
+  margin-top: 0.5rem;
+}
+
+.dyn-live__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.dyn-live__status {
+  margin: 0 0 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.dyn-live__status--active {
+  color: var(--warning-text);
+}
+
+.dyn-live__key {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.dyn-live__run {
+  align-self: flex-start;
+}
+
+/* A card's closing pointer to where something else is done. */
+.card-hint {
+  margin: 0.75rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* The console's 18 strip colours as swatches. */
+.color-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.color-picker__swatch {
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.25);
+  cursor: pointer;
+}
+
+.color-picker__swatch:hover {
+  transform: translateY(-1px);
+}
+
+.color-picker__swatch--selected {
+  border-color: var(--text);
+  box-shadow:
+    inset 0 0 0 2px var(--bg-card),
+    0 0 0 1px var(--border-color);
+}
+
+.color-picker__current {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+/* Auto EQ: each zone is its own small panel. */
+.auto-eq__zones {
+  align-items: stretch;
+  gap: 0.6rem;
+}
+
+.auto-eq__zone {
+  padding: 0.6rem 0.75rem 0.75rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+}
+
+.auto-eq__zone-head {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.auto-eq__zone-title {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.auto-eq__cuts {
+  padding-left: 0;
+}
+
+.auto-eq__add {
+  align-self: flex-start;
+}
+
+/* USB player position: time and a thin progress bar. */
+.media-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.media-progress__time {
+  font-variant-numeric: tabular-nums;
+}
+
+.media-progress__track {
+  position: relative;
+  flex: 1;
+  max-width: 20rem;
+  height: 0.3rem;
+  border-radius: 999px;
+  background: var(--border-color);
+  overflow: hidden;
+}
+
+.media-progress__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.scene-list__item--current .scene-list__label small {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+/* On a phone the EQ's band columns run several screens long: the curve stays pinned under the header
+   while they scroll by, so a slider's effect is visible as it moves. It lets go at the end of the EQ. */
+@media (max-width: 760px) {
+  .param-panel > .eq-curve {
+    position: sticky;
+    top: var(--header-height, 0px);
+    z-index: 5;
+    margin: 0 -0.75rem 0.5rem;
+    padding: 0.5rem 0.75rem 0.4rem;
+    background: var(--bg-inset);
+    border-bottom: 1px solid var(--border-color);
+  }
+}
+
+.link-errors {
+  font-variant-numeric: tabular-nums;
+}
+
+.link-errors--bad {
+  color: var(--error-text);
+}
+
+/* Connect page: a value to copy, with its buttons beside it (and under it on a phone). */
+.connect-field {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.35rem 1rem;
+  margin-bottom: 0.6rem;
+}
+
+.connect-field__label {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.connect-field__value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.connect-field__value code {
+  overflow-wrap: anywhere;
+}
+
+.connect-field > .card-hint {
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .connect-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* On a phone the live dynamics form puts each label on its own line, so the input and its unit
+   ("dB above noise floor") stay together beside the meter. */
+@media (max-width: 760px) {
+  .dyn-live {
+    gap: 0.75rem;
+  }
+
+  .dyn-live .param-field {
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+  }
+
+  .dyn-live .param-field__label {
+    flex-basis: 100%;
+    width: auto;
+  }
+}
+
+/* A slider with tick marks (faders): the marks sit under the track, lined up with where the thumb's
+   centre lands — the native thumb is about 16px wide, so its centre travels 8px in from each end. */
+.slider-control__track {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 0.55rem;
+}
+
+.slider-control__track input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.slider-control__mark {
+  position: absolute;
+  bottom: 0.15rem;
+  left: calc(8px + var(--at) * (100% - 16px));
+  width: 1px;
+  height: 0.3rem;
+  background: var(--text-muted);
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* Unity: a taller, solid tick with its "0" printed just right of it. */
+.slider-control__mark--labelled {
+  height: 0.4rem;
+  opacity: 1;
+  font-size: 0.6rem;
+  line-height: 1;
+  color: var(--text-muted);
+  text-indent: 3px;
+  white-space: nowrap;
+}
+
+/* A send's destination: id, then the strip's name, behind a dot of its colour. */
+.routing-target {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.routing-target__id {
+  flex-shrink: 0;
+  min-width: 2.2rem;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.routing-target__id::before {
+  content: "";
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+  background: var(--strip-color, var(--border-color));
+}
+
+.routing-target__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+}
+
+/* A send that is switched off keeps its level, but reads as inactive. */
+.mixer-strip--send-off > .slider-control {
+  opacity: 0.45;
+}
+
+/* Bus / main / matrix / DCA rows have no pan: the fader takes the room instead of half of it. */
+.mixer-strip--stage {
+  grid-template-columns: 2rem 9.5rem 8.6rem minmax(0, 44rem);
+}
+
+@media (max-width: 760px) {
+  .mixer-strip--stage {
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+  }
+}
+
+/* Channel / aux list filter. */
+.strip-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.strip-filter input[type="search"] {
+  flex: 0 1 20rem;
+  min-width: 0;
+}
+
+.strip-filter__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.strip-filter__count {
+  margin-left: auto;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A DCA's or mute group's members: chips edged in each strip's colour, on their own line. */
+.group-members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  grid-column: 2 / -1;
+  min-width: 0;
+}
+
+.mixer-strip--compact .group-members {
+  grid-column: auto;
+}
+
+.group-members--empty {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.group-members__chip {
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--strip-color, var(--border-color));
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .mixer-strip--compact .group-members {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Mute and Solo side by side in a strip row. */
+.mixer-strip__buttons {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.mixer-solo {
+  min-width: 2rem;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  color: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mixer-solo--on {
+  background: var(--warning);
+  border-color: var(--warning);
+  color: #1a1400;
+}
+
+/* "2 soloed · Clear" in the mixer toolbar. */
+.solo-indicator {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.4rem;
+  margin-left: auto;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--warning);
+  border-radius: 999px;
+  background: var(--warning-soft);
+  color: var(--warning-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.solo-indicator__dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.solo-indicator + .mixer-refresh {
+  margin-left: 0;
+}
+
+.solo-indicator__short {
+  display: none;
+}
+
+/* On a phone the section buttons need the room: "2 S ✕" says the same. */
+@media (max-width: 760px) {
+  .solo-indicator {
+    padding-inline: 0.5rem;
+  }
+
+  .solo-indicator__long {
+    display: none;
+  }
+
+  .solo-indicator__short {
+    display: inline;
+  }
+}
+
+/* Silenced by a muted DCA or mute group while its own Mute is off: outlined, not lit. */
+.mixer-mute--group {
+  border-color: var(--error);
+  color: var(--error-text);
+  background: var(--error-soft);
+}
+
+/* Wing page: the console is not answering. */
+.console-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 1.25rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--error);
+  border-radius: var(--radius);
+  background: var(--error-soft);
+}
+
+.console-banner--warn {
+  border-color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.console-banner__text {
+  flex: 1 1 24rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.console-banner__detail {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--text-muted);
+}
+
+.console-banner__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.console-banner__link {
+  font-size: 0.9rem;
+}
+
+/* Monitor / Solo section. */
+.monitor-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.monitor-level {
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.safe-chips__title {
+  margin: 0.75rem 0 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.safe-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.safe-chip {
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.safe-chip--on {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Group members editor: the group picker as a wrapping row of pills. */
+.group-editor__picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.25rem 0 0.5rem;
+}
+
+.group-editor__picker .segmented__option {
+  border-color: var(--border-color);
+  background: var(--bg-card);
+}
+
+.group-editor__picker .segmented__option[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* --- Strip selection, right-click menu and shortcuts ---------------------------------------- */
+
+.mixer-strip:focus {
+  outline: none;
+}
+
+.mixer-strip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.mixer-strip--selected {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  border-left-color: var(--strip-color, var(--accent));
+}
+
+.mixer-strip--selected:hover {
+  border-color: var(--accent);
+  border-left-color: var(--strip-color, var(--accent));
+}
+
+.strip-menu-button {
+  min-width: 1.9rem;
+  padding-inline: 0.35rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* "🔗 A12": the strip's name, colour and icon come from its source. */
+.strip-link {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0 0.3rem;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.strip-link__glyph {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.strip-rename {
+  flex: 1;
+  min-width: 0;
+  padding: 0.1rem 0.35rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--control-bg);
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+}
+
+.context-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 15rem;
+  max-width: min(22rem, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: 0.3rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  box-shadow:
+    0 8px 24px rgba(15, 23, 42, 0.18),
+    0 2px 6px rgba(15, 23, 42, 0.12);
+  font-size: 0.85rem;
+}
+
+.context-menu__header {
+  padding: 0.35rem 0.6rem 0.45rem;
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: 0.25rem;
+}
+
+.context-menu__title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.context-menu__subtitle {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.context-menu__separator {
+  height: 1px;
+  margin: 0.25rem 0.4rem;
+  background: var(--border-color);
+}
+
+.context-menu__item {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.context-menu__item:hover,
+.context-menu__item:focus-visible {
+  background: var(--hover-overlay);
+  outline: none;
+}
+
+.context-menu__item:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.context-menu__item[aria-disabled="true"] {
+  cursor: default;
+}
+
+.context-menu__item[aria-disabled="true"] .context-menu__label {
+  color: var(--text-muted);
+}
+
+.context-menu__check {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.context-menu__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.context-menu__hint {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.context-menu__shortcut,
+.strip-shortcuts kbd {
+  padding: 0.05rem 0.35rem;
+  border: 1px solid var(--border-color);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--bg-inset);
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.context-menu__swatches {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.35rem 0.5rem 0.35rem 1.9rem;
+}
+
+.context-menu__swatch-row {
+  display: grid;
+  grid-template-columns: repeat(9, 1.25rem);
+  gap: 0.3rem;
+}
+
+.context-menu__swatch {
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.context-menu__swatch--on {
+  box-shadow:
+    0 0 0 2px var(--bg-card),
+    0 0 0 4px var(--text);
+}
+
+.context-menu__swatch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.context-menu__swatches:has([aria-disabled="true"]) .context-menu__swatch {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* What a refused shortcut says ("Ch 12's name follows AES50-A 12…"), at the bottom of the screen. */
+.strip-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 1.25rem;
+  z-index: 900;
+  max-width: min(36rem, calc(100vw - 32px));
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.18);
+  font-size: 0.85rem;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 0.5rem);
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
+}
+
+.strip-notice--shown {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.strip-shortcuts {
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  background: var(--bg-inset);
+}
+
+.strip-shortcuts__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.strip-shortcuts__header h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.strip-shortcuts__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: 0.35rem 1.5rem;
+  margin: 0;
+}
+
+.strip-shortcuts__row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+
+.strip-shortcuts__row dt {
+  flex-shrink: 0;
+}
+
+.strip-shortcuts__row dd {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+/* Shortcuts need a keyboard: not offered on a phone. */
+@media (max-width: 760px) {
+  .strip-shortcuts-button {
+    display: none;
+  }
+}
+
+/* Identity: a strip that follows its source. */
+.param-field input.identity-name--locked {
+  background: var(--bg-inset);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.identity-lock {
+  margin: 0;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  font-size: 0.82rem;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Text for screen readers only (column headers that hold just a button). */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* --- Patch tab: stage-box editor --------------------------------------------------------------
+   One card per box: a compact main line (move, range, name, model, remove), then the settings that
+   depend on the box (where it is plugged, its ports, what a personal mixer plays, output modes). */
+
+.patch-lead {
+  margin: 0 0 0.75rem;
+  max-width: 80ch;
+}
+
+/* A field with its label above it, sized by its control. */
+.patch-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.patch-field__label {
+  padding: 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.patch-field__note {
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.patch-num {
+  width: 4.75em;
+  font-variant-numeric: tabular-nums;
+}
+
+.patch-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+}
+
+.patch-toolbar__end {
+  margin-left: auto;
+}
+
+.patch-help {
+  margin: 0 0 1rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.patch-help summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.patch-help ul {
+  margin: 0.5rem 0 0;
+  padding-left: 1.2rem;
+  max-width: 80ch;
+}
+
+.patch-help li + li {
+  margin-top: 0.3rem;
+}
+
+/* Add / Detect on the left, Save (and why it is greyed out) on the right. */
+.patch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.9rem;
+}
+
+.patch-actions__end {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-left: auto;
+}
+
+.patch-actions__why {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.patch-detected {
+  margin-bottom: 0.9rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-inset);
+  font-size: 0.85rem;
+}
+
+.patch-detected p {
+  margin: 0;
+}
+
+.patch-detected ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+  color: var(--text-muted);
+}
+
+.patch-empty {
+  padding: 1.25rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  text-align: center;
+  color: var(--text-muted);
+}
+
+/* ".card ol" indents numbered lists: the box list is a list of cards, not text. */
+.card .patch-boxes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card .patch-boxes > li {
+  margin: 0;
+}
+
+.patch-box {
+  padding: 0.6rem 0.75rem 0.7rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  background: var(--bg-card);
+  transition:
+    border-color 0.12s ease,
+    opacity 0.12s ease;
+}
+
+.patch-box:hover,
+.patch-box:focus-within {
+  border-color: var(--border-strong);
+}
+
+/* Plugged into another box in the list (a hub, a personal mixer's host): indented under it. */
+.card .patch-boxes > .patch-box--child {
+  margin-left: calc(var(--depth, 1) * 1.75rem);
+  border-left: 3px solid var(--accent-soft);
+}
+
+.patch-box--dragging {
+  opacity: 0.5;
+}
+
+.patch-box--drop {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.patch-box__main {
+  display: grid;
+  grid-template-columns: auto 7.5rem minmax(8rem, 1.2fr) minmax(8rem, 1fr) auto;
+  grid-template-areas: "move range name model remove";
+  align-items: end;
+  gap: 0.5rem 0.75rem;
+}
+
+.patch-box__move {
+  grid-area: move;
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.patch-box__handle {
+  padding: 0.25rem 0.3rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  cursor: grab;
+  user-select: none;
+  line-height: 1;
+  font-size: 1.1rem;
+}
+
+.patch-box__handle:active {
+  cursor: grabbing;
+}
+
+.patch-icon-button {
+  min-width: 1.9rem;
+  min-height: 2rem;
+  padding: 0.3rem 0.4rem;
+  line-height: 1;
+}
+
+.patch-range {
+  grid-area: range;
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  align-self: stretch;
+  padding: 0.25rem 0.55rem;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.patch-range--plays {
+  background: var(--bg-inset);
+  color: var(--text);
+}
+
+.patch-range__kind {
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.patch-box__name {
+  grid-area: name;
+}
+
+.patch-box__model {
+  grid-area: model;
+}
+
+.patch-box__name input,
+.patch-box__model input {
+  width: 100%;
+}
+
+.patch-box__name input[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.patch-remove {
+  grid-area: remove;
+  color: var(--error-text);
+}
+
+/* Second level: what depends on the box, on one wrapping line. */
+.patch-box__settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem 1rem;
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+  border-top: 1px dashed var(--border-color);
+}
+
+.patch-feed__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.patch-feed__controls > span {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.patch-chip-button {
+  padding: 0.3rem 0.6rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.patch-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.patch-problems {
+  margin: 0.9rem 0 0;
+  padding: 0.6rem 0.8rem 0.6rem 1.8rem;
+  border: 1px solid var(--error);
+  border-radius: var(--radius-sm);
+  background: var(--error-soft);
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+/* Presets: their own inset strip under the list. */
+.patch-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin-top: 1.25rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  background: var(--bg-inset);
+}
+
+.patch-presets__title {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.patch-presets__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.patch-presets__note {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* Under ~900px a box becomes a stacked card: move, range and remove on top, then full-width fields. */
+@media (max-width: 900px) {
+  .patch-box__main {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "move range remove"
+      "name name name"
+      "model model model";
+    align-items: center;
+  }
+
+  .patch-range {
+    justify-self: start;
+    max-width: 100%;
+  }
+
+  .card .patch-boxes > .patch-box--child {
+    margin-left: calc(var(--depth, 1) * 0.75rem);
+  }
+
+  .patch-box__settings > .patch-field {
+    flex: 1 1 9rem;
+  }
+
+  .patch-box__settings > .patch-feed {
+    flex-basis: 100%;
+  }
+
+  .patch-box__settings > .patch-field--wide {
+    flex-basis: 13rem;
+  }
+
+  .patch-box__settings select {
+    width: 100%;
+  }
+
+  .patch-feed__controls select {
+    width: auto;
+  }
+
+  .patch-actions__end {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .patch-toolbar__end {
+    margin-left: 0;
+  }
+}
+
+/* The console as the root of the box tree, with its own "in the PDF" switch. */
+.patch-root {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.6rem 0.8rem;
+  margin: 0 0 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+.patch-root__hint {
+  color: var(--text-muted, #9ca3af);
+  font-size: 0.85rem;
+}
+
+.patch-row-problems {
+  margin: 0.5rem 0 0;
+  padding: 0.4rem 0.7rem 0.4rem 1.6rem;
+  border: 1px solid var(--error);
+  border-radius: var(--radius-sm);
+  background: var(--error-soft);
+  color: var(--text);
+  font-size: 0.82rem;
+}
+
+/* Touch screens do not start HTML5 drags: the arrows are the way to reorder. */
+@media (pointer: coarse) {
+  .patch-box__handle {
+    display: none;
+  }
+}
+
+.patch-row-warnings {
+  margin: 0.25rem 0 0;
+  padding-left: 1.2rem;
+  color: var(--warn, #b45309);
+}
+
+/* --- Touch screens ----------------------------------------------------------------------------
+   A finger needs about 44px: buttons, tabs, chips and selects grow to that on a coarse pointer, and
+   the sliders get a thicker track and a 28px thumb (the fader tick marks follow its width). */
+@media (pointer: coarse) {
+  :root {
+    --range-thumb: 28px;
+  }
+
+  button,
+  select,
+  .safe-chip,
+  .stat__link,
+  .layout__nav-link,
+  input:not([type="checkbox"], [type="radio"], [type="range"]) {
+    min-height: 2.75rem;
+  }
+
+  .stat__link,
+  .layout__nav-link {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 1.375rem;
+    height: 1.375rem;
+  }
+
+  label:has(> input[type="checkbox"]),
+  label:has(> input[type="radio"]) {
+    min-height: 2.75rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 2.75rem;
+    margin: 0;
+    background: transparent;
+    touch-action: none;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 0.4rem;
+    border-radius: 999px;
+    background: var(--border-strong);
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: var(--range-thumb);
+    height: var(--range-thumb);
+    margin-top: calc((0.4rem - var(--range-thumb)) / 2);
+    border: 2px solid var(--bg-card);
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  }
+
+  input[type="range"]::-moz-range-track {
+    height: 0.4rem;
+    border-radius: 999px;
+    background: var(--border-strong);
+  }
+
+  input[type="range"]::-moz-range-progress {
+    height: 0.4rem;
+    border-radius: 999px;
+    background: var(--accent);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: var(--range-thumb);
+    height: var(--range-thumb);
+    border: 2px solid var(--bg-card);
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  /* The ticks sit just under the track's line, which is centred in the 44px input. */
+  .slider-control__track {
+    padding-bottom: 0;
+  }
+
+  .slider-control__mark {
+    bottom: auto;
+    top: calc(50% + 0.45rem);
+    left: calc(var(--range-thumb) / 2 + var(--at) * (100% - var(--range-thumb)));
+  }
+}
+
+/* Phones: 16px text in fields, or iOS zooms the page on focus. */
+@media (max-width: 760px) {
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

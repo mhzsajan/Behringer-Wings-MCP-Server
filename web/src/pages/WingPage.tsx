@@ -1,0 +1,934 @@
+import { useId, useMemo, useRef, useState, type JSX } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useLiveStatus, useRta, useStripMeters } from "../api/useLive.js";
+import {
+  useClearLinkErrors,
+  useLinkStatus,
+  useMixerState,
+  RTA_SOURCE_TYPES,
+  RTA_TAP_VALUES,
+  setWingValue,
+  useDeletePreset,
+  useLoadPreset,
+  useMediaState,
+  usePlayAction,
+  usePluginConfig,
+  useRecAction,
+  useRecallScene,
+  useRtaSource,
+  useSavePreset,
+  useSetRtaSource,
+  useStepScene,
+  useUpdateConfig,
+  useWingDiscover,
+  useWingPresets,
+  useWingScenes,
+  useWingState,
+  WING_STRIP_TYPES,
+  type RtaSourceType,
+  type WingPlayAction,
+  type WingPresetLoadResult,
+  type WingStripType,
+} from "../api/queries.js";
+import { writeOutcome } from "../api/optimistic-writes.js";
+import { useUrlChoice } from "../api/useUrlChoice.js";
+import { TabList, tabPanelProps } from "../components/TabList.js";
+import { useConfirm, useConfirmSceneRecall } from "../components/ConfirmDialog.js";
+import { JsonSchemaForm, type JsonSchemaFieldHints } from "../components/JsonSchemaForm.js";
+import { MeterGrid, MeterGridStore } from "../components/MeterGrid.js";
+import { RtaSpectrum } from "../components/RtaSpectrum.js";
+import { ConsoleOfflineBanner } from "../components/ConsoleOffline.js";
+import { WingAutoEqTab } from "./WingAutoEqTab.js";
+import { WingBridgeTab } from "./WingBridgeTab.js";
+import { WingIdentityTab } from "./WingIdentityTab.js";
+import { WingPatchTab } from "./WingPatchTab.js";
+import { WingMixerTab } from "./WingMixerTab.js";
+
+type Tab = "mixer" | "identity" | "config" | "meters" | "autoeq" | "scenes" | "media" | "presets" | "bridge" | "patch";
+
+const TABS: [Tab, string][] = [
+  ["mixer", "Mixer"],
+  ["identity", "Identity"],
+  ["config", "Config"],
+  ["meters", "Meters"],
+  ["autoeq", "Auto EQ"],
+  ["scenes", "Scenes"],
+  ["media", "Media"],
+  ["presets", "Presets"],
+  ["bridge", "Bridge"],
+  ["patch", "Patch"],
+];
+const TAB_IDS = TABS.map(([id]) => id);
+
+/** Labels and help for the wing config form — the schema itself carries only field names. */
+const CONFIG_HINTS: JsonSchemaFieldHints = {
+  host: { label: "Console IP address", help: "The WING's address on the network. Use Discover above to find it." },
+  oscPort: { label: "OSC port", help: "UDP control port. 2223 on every WING." },
+  discoveryPort: { label: "Discovery port", help: "UDP port the WING? broadcast goes to." },
+  meterTcpPort: { label: "Meter TCP port", help: "Port the metering subscription is opened on." },
+  meterUdpPort: {
+    label: "Meter UDP port",
+    help: "Local port the console pushes meter frames to. Under Docker, publish it with the same number on both sides.",
+  },
+  warmCacheOnConnect: { label: "Warm the cache on connect", help: "Reads the console's state as soon as it connects." },
+  oscMirrorEnabled: { label: "Mirror OSC traffic", help: "Forwards every OSC message and meter packet to another host." },
+  oscMirrorHost: { label: "Mirror host", shownWith: "oscMirrorEnabled" },
+  oscMirrorPort: { label: "Mirror port", shownWith: "oscMirrorEnabled" },
+  showMode: {
+    label: "Show mode",
+    help: "Refuses any audible write (faders, mutes, sends, patch, scene recall…) unless the call confirms it. For running a show.",
+  },
+  bridgeEnabled: {
+    label: "Bridge",
+    help: "OSC apps connect to this server instead of the console, and cannot change the strips marked safe. Safe strips and live status are on the Bridge tab.",
+  },
+  bridgeOsc: { label: "Bridge OSC apps", shownWith: "bridgeEnabled" },
+  bridgeOscPort: {
+    label: "Bridge OSC port",
+    help: "2223, like the console. Pick another (e.g. 3223) when the console runs on this machine.",
+    shownWith: "bridgeEnabled",
+  },
+  bridgeBindAddress: { label: "Bridge interface", help: "Address of the tablet-side interface. Empty: every interface.", shownWith: "bridgeEnabled" },
+  bridgeProtectGlobal: {
+    label: "Lock scenes and console config while anything is safe",
+    help: "Bridged apps may not recall scenes or write /cfg while at least one strip is safe.",
+    shownWith: "bridgeEnabled",
+  },
+  bridgeNative: { label: "Bridge native apps (WING-Q)", help: "Not available yet.", shownWith: "bridgeEnabled" },
+  bridgeNativePort: { label: "Bridge native port", help: "Not used yet.", shownWith: "bridgeNative" },
+  bridgeDiscovery: { label: "Answer WING? discovery", help: "Not available yet.", shownWith: "bridgeEnabled" },
+  bridgeName: { label: "Bridge name", help: "Name apps see in discovery, 16 characters max. Empty: the console's name followed by -BR.", shownWith: "bridgeDiscovery" },
+  bridgeAdvertiseHost: { label: "Advertised address", help: "Address discovery announces (not used yet).", shownWith: "bridgeDiscovery" },
+  bridgeSerialMode: { label: "Serial number announced", help: "derived adds -BR to the console's; real repeats it (not used yet).", shownWith: "bridgeDiscovery" },
+};
+
+const METER_TYPE_ORDER = ["channel", "aux", "bus", "main", "matrix", "dca"];
+
+/** Entry keys are "type:index" (see WingMetersTab below); sorts by signal-flow type order first, then numerically by index within each type. */
+function meterSortKey(key: string): [number, number] {
+  const [type, indexStr] = key.split(":");
+  const rank = METER_TYPE_ORDER.indexOf(type);
+  return [rank === -1 ? METER_TYPE_ORDER.length : rank, Number(indexStr)];
+}
+
+function compareMeterKeys(a: string, b: string): number {
+  const [aRank, aIndex] = meterSortKey(a);
+  const [bRank, bIndex] = meterSortKey(b);
+  return aRank - bRank || aIndex - bIndex;
+}
+
+/** The first dB reading of a frame — the input level, for strips. */
+function extractDb(values: Record<string, number | null>): number {
+  for (const [key, value] of Object.entries(values)) {
+    if (key.endsWith("_dB") && typeof value === "number") {
+      return value;
+    }
+  }
+  return -144;
+}
+
+export function WingPage(): JSX.Element {
+  const [tab] = useUrlChoice<Tab>("tab", TAB_IDS, "mixer");
+  const [, setParams] = useSearchParams();
+  // A top tab change starts that tab fresh: the mixer's section and the selected strip belong to the
+  // tab they were picked in, so they leave the URL with it.
+  function setTab(next: Tab): void {
+    setParams(
+      (prev) => {
+        const updated = new URLSearchParams(prev);
+        if (next === "mixer") updated.delete("tab");
+        else updated.set("tab", next);
+        updated.delete("section");
+        updated.delete("strip");
+        return updated;
+      },
+      { replace: true },
+    );
+  }
+
+  return (
+    <div className="page">
+      <div className="page__header">
+        <div>
+          <h1>Wing</h1>
+          <p className="page__subtitle">Live control of the console: mixing, identity, metering, scenes and media.</p>
+        </div>
+      </div>
+      <ConsoleOfflineBanner />
+      <TabList tabs={TABS} value={tab} onChange={setTab} label="Wing sections" idBase="wing" />
+
+      <div {...tabPanelProps("wing", tab)}>
+      {tab === "mixer" && <WingMixerTab />}
+      {tab === "identity" && <WingIdentityTab />}
+      {tab === "config" && <WingConfigTab />}
+      {tab === "meters" && <WingMetersTab />}
+      {tab === "autoeq" && <WingAutoEqTab />}
+      {tab === "scenes" && <WingScenesTab />}
+      {tab === "media" && <WingMediaTab />}
+      {tab === "presets" && <WingPresetsTab />}
+      {tab === "bridge" && <WingBridgeTab />}
+      {tab === "patch" && <WingPatchTab />}
+      </div>
+    </div>
+  );
+}
+
+/** The top-level fields of `next` that differ from `base` (deep comparison through JSON). */
+function changedTopLevelFields(base: unknown, next: Record<string, unknown>): Record<string, unknown> {
+  const before = (base ?? {}) as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(next).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key])));
+}
+
+function WingConfigTab() {
+  const configQuery = usePluginConfig("wing");
+  const updateConfig = useUpdateConfig("wing");
+  const discover = useWingDiscover();
+
+  // Picking a discovered console overrides just the `host` field of whatever the form would
+  // otherwise show. Bumping `formKey` remounts JsonSchemaForm so its internal state (initialized
+  // once from `value` on mount) picks up the override, without needing to touch that component.
+  const [hostOverride, setHostOverride] = useState<string | null>(null);
+  const [formKey, setFormKey] = useState(0);
+
+  if (configQuery.isLoading) return <p>Loading config...</p>;
+  if (configQuery.isError) return <p className="error">{(configQuery.error as Error).message}</p>;
+  if (!configQuery.data) return null;
+
+  const formValue =
+    hostOverride !== null
+      ? { ...(configQuery.data.config as Record<string, unknown>), host: hostOverride }
+      : configQuery.data.config;
+
+  return (
+    <section className="card">
+      <div className="discover">
+        <button type="button" onClick={() => discover.mutate()} disabled={discover.isPending}>
+          {discover.isPending ? "Searching..." : "Discover on network"}
+        </button>
+        {discover.isError && <p className="error">{(discover.error as Error).message}</p>}
+        {discover.isSuccess && discover.data.length === 0 && (
+          <p>No WING console responded (it may be on a different subnet, or broadcast may be blocked).</p>
+        )}
+        {discover.isSuccess && discover.data.length > 0 && (
+          <ul className="discover-list">
+            {discover.data.map((result) => (
+              <li key={result.ip}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHostOverride(result.ip);
+                    setFormKey((key) => key + 1);
+                  }}
+                >
+                  {result.name} — {result.model} ({result.ip})
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <JsonSchemaForm
+        key={formKey}
+        schema={configQuery.data.schema}
+        value={formValue}
+        hints={CONFIG_HINTS}
+        onSubmit={(value) => {
+          void (async () => {
+            // Only what was edited here goes out, laid over the config as it is *now*: the form's
+            // state was snapshotted when it mounted, and a tool (wing_set_box_map, the OSC mirror,
+            // show mode) may have changed other fields since — sending the whole snapshot back would
+            // silently revert them.
+            const edited = changedTopLevelFields(configQuery.data.config, value);
+            const fresh = await configQuery.refetch();
+            const latest = (fresh.data?.config ?? configQuery.data.config) as Record<string, unknown>;
+            updateConfig.mutate({ ...latest, ...edited });
+            setHostOverride(null);
+          })();
+        }}
+      />
+      {updateConfig.isPending && <p>Saving...</p>}
+      {updateConfig.isError && <p className="error">{(updateConfig.error as Error).message}</p>}
+      {updateConfig.isSuccess && <p className="success">Saved.</p>}
+
+      <LinkStatusCard />
+    </section>
+  );
+}
+
+/** A port with nothing plugged in reads "-" (see wing-link-status.ts). */
+function linkUp(state: string): boolean {
+  return state.trim() !== "" && state.trim() !== "-";
+}
+
+/** AES50 A/B/C + StageConnect link diagnostics — read-only status plus a per-port error-counter reset. */
+function LinkStatusCard() {
+  const linkStatus = useLinkStatus();
+  const clearErrors = useClearLinkErrors();
+
+  return (
+    <section className="card">
+      <h3>AES50 / StageConnect link status</h3>
+      {linkStatus.isLoading && <p>Loading link status...</p>}
+      {linkStatus.isError && <p className="error">{(linkStatus.error as Error).message}</p>}
+      {linkStatus.data && (
+        <>
+          <ul className="scene-list">
+            {linkStatus.data.ports.map((port) => (
+              <li key={port.port} className="scene-list__item">
+                <span className="scene-list__label">
+                  <span>
+                    <strong>AES50 {port.port}</strong> <span className={"state-chip" + (linkUp(port.state) ? " state-chip--on" : "")}>{linkUp(port.state) ? port.state : "no link"}</span>
+                    {port.device ? ` ${port.device}` : ""}
+                    {port.remoteName ? ` → "${port.remoteName}"` : ""}
+                  </span>
+                  <small className={port.errorsUncorrected > 0 ? "link-errors link-errors--bad" : "link-errors"}>
+                    {port.errorsCorrected} corrected · {port.errorsUncorrected} uncorrected
+                  </small>
+                </span>
+                <button
+                  type="button"
+                  aria-label={`Reset AES50 ${port.port} error counters`}
+                  disabled={clearErrors.isPending || port.errorsCorrected + port.errorsUncorrected === 0}
+                  onClick={() => clearErrors.mutate(port.port)}
+                >
+                  Reset
+                </button>
+              </li>
+            ))}
+          </ul>
+          <dl className="kv-list">
+            <dt>StageConnect</dt>
+            <dd>
+              {linkStatus.data.stageConnect.status.trim() || "—"} · up {linkStatus.data.stageConnect.upstreamCount}, down{" "}
+              {linkStatus.data.stageConnect.downstreamCount}
+              {linkStatus.data.stageConnect.devices ? ` (${linkStatus.data.stageConnect.devices})` : ""}
+            </dd>
+          </dl>
+        </>
+      )}
+      {clearErrors.isError && <p className="error">{(clearErrors.error as Error).message}</p>}
+    </section>
+  );
+}
+
+const RTA_SOURCE_INDEX_MAX: Record<RtaSourceType, number> = { channel: 40, aux: 8, bus: 16, main: 4, matrix: 8 };
+
+/**
+ * Lets the RTA be pointed at a different strip. Deliberately not pre-filled from the console's
+ * current selection — the raw rtasrc→strip mapping is inferred, not officially documented (see
+ * wing-rta-source.ts on the server), so this shows the current source as read-only text and keeps
+ * "pick a new one" as a separate, explicit action rather than risking a stale/incorrect prefill.
+ */
+function RtaSourceSelector() {
+  const sourceQuery = useRtaSource();
+  const setSource = useSetRtaSource();
+  const [type, setType] = useState<RtaSourceType>("channel");
+  const [index, setIndex] = useState(1);
+  const [tap, setTap] = useState("");
+
+  const current = sourceQuery.data;
+  const currentLabel = sourceQuery.isLoading
+    ? "loading..."
+    : current?.source
+      ? `${current.source.type} ${current.source.index}`
+      : `not a channel, aux, bus, main or matrix (console value ${current?.rawIndex ?? "?"})`;
+
+  return (
+    <div className="rta-source">
+      <p className="meters-status">
+        Current source: {currentLabel}
+        {current?.tap ? ` — tap ${current.tap}` : ""}
+      </p>
+      <div className="param-field">
+        <select
+          aria-label="RTA source type"
+          value={type}
+          onChange={(event) => {
+            const nextType = event.target.value as RtaSourceType;
+            setType(nextType);
+            setIndex((prevIndex) => Math.min(prevIndex, RTA_SOURCE_INDEX_MAX[nextType]));
+          }}
+        >
+          {RTA_SOURCE_TYPES.map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </select>
+        <input
+          type="number"
+          aria-label={`RTA source ${type} number`}
+          min={1}
+          max={RTA_SOURCE_INDEX_MAX[type]}
+          value={index}
+          onChange={(event) => setIndex(Math.min(RTA_SOURCE_INDEX_MAX[type], Math.max(1, Number(event.target.value) || 1)))}
+        />
+        <select aria-label="RTA tap point" value={tap} onChange={(event) => setTap(event.target.value)}>
+          <option value="">(keep tap)</option>
+          {RTA_TAP_VALUES.map((t) => (
+            <option key={t} value={t}>
+              {t}
+            </option>
+          ))}
+        </select>
+        <button type="button" disabled={setSource.isPending} onClick={() => setSource.mutate({ type, index, tap: tap || undefined })}>
+          Set RTA source
+        </button>
+      </div>
+      {setSource.isError && <p className="error">{(setSource.error as Error).message}</p>}
+    </div>
+  );
+}
+
+/** Short meter labels for strips with no name: the meter grid has room for ~7 characters. */
+const METER_TYPE_SHORT: Record<string, string> = { channel: "Ch", aux: "Aux", bus: "Bus", main: "Main", matrix: "Mtx", dca: "DCA" };
+const METER_GROUP_TITLES: Record<string, string> = { channel: "Channels", aux: "Aux", bus: "Buses", main: "Mains", matrix: "Matrices", dca: "DCAs" };
+
+function WingMetersTab() {
+  const stateQuery = useWingState();
+  // Names for every strip type come from the full mixer snapshot (already loaded by the Mixer tab
+  // in most sessions); the lighter state cache only knows the channels it has warmed.
+  const mixerQuery = useMixerState();
+
+  const nameByKey = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const channel of stateQuery.data ?? []) map.set(`channel:${channel.index}`, channel.name);
+    const mixer = mixerQuery.data;
+    if (mixer) {
+      const lists: [string, { index: number; name: string }[]][] = [
+        ["channel", mixer.channels],
+        ["aux", mixer.auxes],
+        ["bus", mixer.buses],
+        ["main", mixer.mains],
+        ["matrix", mixer.matrices],
+        ["dca", mixer.dcas],
+      ];
+      for (const [type, strips] of lists) for (const strip of strips) if (strip.name) map.set(`${type}:${strip.index}`, strip.name);
+    }
+    return map;
+  }, [stateQuery.data, mixerQuery.data]);
+  const nameByKeyRef = useRef(nameByKey);
+  nameByKeyRef.current = nameByKey;
+
+  const status = useLiveStatus("stream");
+  const rta = useRta();
+
+  // Readings go straight into each group's canvas store — no React render per meter frame. State
+  // only changes when a strip type is seen for the first time.
+  const stores = useMemo(() => new Map<string, MeterGridStore>(), []);
+  const [types, setTypes] = useState<string[]>([]);
+
+  useStripMeters("all", (readings) => {
+    const touched = new Set<MeterGridStore>();
+    let newType = false;
+    for (const reading of readings) {
+      let store = stores.get(reading.type);
+      if (!store) {
+        store = new MeterGridStore();
+        stores.set(reading.type, store);
+        newType = true;
+      }
+      const key = reading.type + ":" + reading.index;
+      const name = nameByKeyRef.current.get(key);
+      store.set(key, name || `${METER_TYPE_SHORT[reading.type] ?? reading.type} ${reading.index}`, extractDb(reading.values));
+      touched.add(store);
+    }
+    for (const store of touched) store.commit(compareMeterKeys);
+    if (newType) setTypes([...stores.keys()].sort((a, b) => meterSortKey(a + ":0")[0] - meterSortKey(b + ":0")[0]));
+  });
+
+  return (
+    <section className="card">
+      <p className={"status-pill status-pill--" + (status === "open" ? "ok" : "warn")}>
+        <span className="status-pill__dot" />
+        {status === "open" ? "Live stream connected" : "Connecting to the live stream…"}
+      </p>
+
+      <h3>RTA</h3>
+      <RtaSourceSelector />
+      {rta.hasData ? <RtaSpectrum frameRef={rta.frameRef} signal={rta.signal} /> : <p>Waiting for RTA data...</p>}
+
+      <h3>Levels</h3>
+      {types.length > 0 ? (
+        types.map((type) => {
+          const store = stores.get(type);
+          return (
+            store && (
+              <div className="meter-group" key={type}>
+                <h4 className="meter-group__title">{METER_GROUP_TITLES[type] ?? type}</h4>
+                <MeterGrid store={store} />
+              </div>
+            )
+          );
+        })
+      ) : (
+        <p>Waiting for meter data...</p>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Verified against real hardware: describing the $scenes *leaf* directly never replies, but
+ * describing its *parent branch* ("/$ctl/lib") does, and that reply's inline enum for $scenes is
+ * the actual full scene list in order — array position matches $actidx. See the matching route doc
+ * in http-routes.ts.
+ */
+function WingScenesTab() {
+  const scenesQuery = useWingScenes();
+  const recallScene = useRecallScene();
+  const stepScene = useStepScene();
+  const confirmRecall = useConfirmSceneRecall();
+  const [tagTarget, setTagTarget] = useState("");
+  const tagFieldId = useId();
+
+  if (scenesQuery.isLoading) return <p>Loading scenes...</p>;
+  if (scenesQuery.isError) return <p className="error">{(scenesQuery.error as Error).message}</p>;
+  if (!scenesQuery.data) return null;
+
+  const current = scenesQuery.data.current as { index: number | null; name: string; show: string; tagId: number | null };
+  const scenes = scenesQuery.data.scenes;
+  const at = scenes.findIndex((scene) => scene.index === current.index);
+  const sceneLabel = (scene: { index: number; name: string } | undefined, fallback: string) =>
+    scene ? `scene ${scene.index} “${scene.name}”` : fallback;
+
+  async function step(direction: "prev" | "next") {
+    const neighbour = at < 0 ? undefined : scenes[direction === "prev" ? at - 1 : at + 1];
+    if (!(await confirmRecall(sceneLabel(neighbour, direction === "prev" ? "the previous scene" : "the next scene")))) return;
+    stepScene.mutate(direction);
+  }
+
+  return (
+    <section className="card">
+      <dl className="kv-list">
+        <dt>Show</dt>
+        <dd>{current.show || "—"}</dd>
+        <dt>Active snap</dt>
+        <dd>{current.name || "—"}</dd>
+      </dl>
+
+      <div className="mixer-fade-actions">
+        <button disabled={stepScene.isPending} onClick={() => void step("prev")}>
+          ← Previous
+        </button>
+        <button disabled={stepScene.isPending} onClick={() => void step("next")}>
+          Next →
+        </button>
+      </div>
+      {stepScene.isError && <p className="error">{(stepScene.error as Error).message}</p>}
+
+      <ul className="scene-list">
+        {scenes.map((scene) => (
+          <li
+            key={scene.index}
+            className={scene.index === current.index ? "scene-list__item scene-list__item--current" : "scene-list__item"}
+          >
+            <span className="scene-list__label">
+              <span>
+                <span className="scene-list__index">{scene.index}</span> {scene.name}
+              </span>
+              {scene.index === current.index && <small>Active</small>}
+            </span>
+            <button
+              disabled={recallScene.isPending}
+              aria-label={`Recall scene ${scene.index} ${scene.name}`}
+              onClick={() => void (async () => {
+                if (await confirmRecall(sceneLabel(scene, ""))) recallScene.mutate({ target: scene.index });
+              })()}
+            >
+              Recall
+            </button>
+          </li>
+        ))}
+      </ul>
+      {recallScene.isError && <p className="error">{(recallScene.error as Error).message}</p>}
+
+      <div className="param-field scene-tag">
+        <label className="param-field__label" htmlFor={tagFieldId}>
+          Recall by tag
+        </label>
+        <input id={tagFieldId} type="text" value={tagTarget} onChange={(event) => setTagTarget(event.target.value)} placeholder="e.g. 1..16384" />
+        <button
+          disabled={!tagTarget || recallScene.isPending}
+          aria-label={`Recall the scene tagged ${tagTarget}`}
+          onClick={() => void (async () => {
+            if (await confirmRecall(`the scene tagged ${tagTarget}`)) recallScene.mutate({ target: tagTarget, byTag: true });
+          })()}
+        >
+          Recall
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function parsePresetIndices(text: string): number[] {
+  return text
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+    .map(Number)
+    .filter((n) => Number.isInteger(n) && n > 0);
+}
+
+function presetSectionOutcomeLabel(section: WingPresetLoadResult["results"][number]["sections"][number]): string {
+  return section.status === "applied" ? section.section : `${section.section}(${section.status}${section.detail ? `: ${section.detail}` : ""})`;
+}
+
+/**
+ * Save/load/delete strip presets — the web counterpart of the wing_preset_save/load/list/delete MCP
+ * tools (src/plugins/wing/tools/presets.ts), both backed by the same performPresetSave/Load/Delete
+ * orchestration in wing-preset-engine.ts so this UI and an LLM client behave identically.
+ */
+function WingPresetsTab() {
+  const presetsQuery = useWingPresets();
+  const savePreset = useSavePreset();
+  const loadPreset = useLoadPreset();
+  const deletePreset = useDeletePreset();
+
+  const [name, setName] = useState("");
+  const [type, setType] = useState<WingStripType>("channel");
+  const [indicesText, setIndicesText] = useState("");
+  const [overwrite, setOverwrite] = useState(false);
+  const [loadTargets, setLoadTargets] = useState<Record<string, string>>({});
+  const [lastLoadResult, setLastLoadResult] = useState<WingPresetLoadResult | null>(null);
+
+  const parsedIndices = parsePresetIndices(indicesText);
+  const confirm = useConfirm();
+  const fieldId = useId();
+
+  function handleSave() {
+    if (!name || parsedIndices.length === 0) return;
+    savePreset.mutate(
+      { name, type, indices: parsedIndices, overwrite },
+      {
+        onSuccess: () => {
+          setName("");
+          setIndicesText("");
+          setOverwrite(false);
+        },
+      },
+    );
+  }
+
+  async function handleLoad(preset: { name: string; type: string; sourceIndices: number[] }) {
+    const presetName = preset.name;
+    const targetText = (loadTargets[presetName] ?? "").trim();
+    const targetIndex = targetText ? Number(targetText) : undefined;
+    // Where it lands: the strips it was saved from, or shifted as a block to start at the target.
+    const first = Math.min(...preset.sourceIndices);
+    const targets = targetIndex === undefined || !Number.isFinite(first) ? preset.sourceIndices : preset.sourceIndices.map((i) => i - first + targetIndex);
+    const ok = await confirm({
+      title: `Load preset “${presetName}”?`,
+      message: (
+        <p>
+          It overwrites {preset.type} {targets.length === 1 ? "strip" : "strips"} {targets.join(", ")} on the console at once — what those
+          strips have now is replaced, and the audience hears the change.
+        </p>
+      ),
+      confirmLabel: "Load",
+      danger: true,
+    });
+    if (!ok) return;
+    loadPreset.mutate(
+      { name: presetName, targetIndex },
+      { onSuccess: (result) => setLastLoadResult(result) },
+    );
+  }
+
+  async function handleDelete(presetName: string) {
+    const ok = await confirm({ title: `Delete preset “${presetName}”?`, message: <p>This cannot be undone.</p>, confirmLabel: "Delete", danger: true });
+    if (!ok) return;
+    deletePreset.mutate(presetName, {
+      onSuccess: () => {
+        if (lastLoadResult?.name === presetName) setLastLoadResult(null);
+      },
+    });
+  }
+
+  return (
+    <section className="card">
+      <h3>Save a new preset</h3>
+      <div className="param-panel form-stack">
+      <div className="param-field">
+        <label className="param-field__label" htmlFor={`${fieldId}-name`}>
+          Name
+        </label>
+        <input id={`${fieldId}-name`} type="text" value={name} onChange={(event) => setName(event.target.value)} placeholder='e.g. "Morgane Micro KSM9"' />
+      </div>
+      <div className="param-field">
+        <label className="param-field__label" htmlFor={`${fieldId}-type`}>
+          Type
+        </label>
+        <select id={`${fieldId}-type`} value={type} onChange={(event) => setType(event.target.value as WingStripType)}>
+          {WING_STRIP_TYPES.map((stripType) => (
+            <option key={stripType} value={stripType}>
+              {stripType}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="param-field">
+        <label className="param-field__label" htmlFor={`${fieldId}-indices`}>
+          Indices
+        </label>
+        <input
+          id={`${fieldId}-indices`}
+          type="text"
+          value={indicesText}
+          onChange={(event) => setIndicesText(event.target.value)}
+          placeholder="e.g. 1 or 17,18,19,20,21,22,23,24"
+        />
+      </div>
+      <label className="param-field">
+        <span className="param-field__label" />
+        <input type="checkbox" checked={overwrite} onChange={(event) => setOverwrite(event.target.checked)} />
+        <span>Overwrite a preset with the same name</span>
+      </label>
+      </div>
+      <button className="button--primary form-stack__submit" disabled={!name || parsedIndices.length === 0 || savePreset.isPending} onClick={handleSave}>
+        Save preset
+      </button>
+      {savePreset.isError && <p className="error">{(savePreset.error as Error).message}</p>}
+
+      <h3 className="card__section-title">Saved presets</h3>
+      {presetsQuery.isLoading && <p>Loading presets...</p>}
+      {presetsQuery.isError && <p className="error">{(presetsQuery.error as Error).message}</p>}
+      {presetsQuery.data && presetsQuery.data.presets.length === 0 && <p>No presets saved yet.</p>}
+
+      <ul className="scene-list">
+        {presetsQuery.data?.presets.map((preset) => (
+          <li key={preset.name} className="scene-list__item">
+            <span className="scene-list__label">
+              <strong>{preset.name}</strong>
+              <small>
+                {preset.type} · {preset.slotCount} strip(s) [{preset.sourceIndices.join(", ")}] · updated {new Date(preset.updatedAt).toLocaleString()}
+              </small>
+            </span>
+            <input
+              type="text"
+              placeholder="target index (optional)"
+              aria-label={`Target index for ${preset.name} (optional)`}
+              value={loadTargets[preset.name] ?? ""}
+              onChange={(event) => setLoadTargets((prev) => ({ ...prev, [preset.name]: event.target.value }))}
+            />
+            <button disabled={loadPreset.isPending} aria-label={`Load preset ${preset.name}`} onClick={() => void handleLoad(preset)}>
+              Load
+            </button>
+            <button disabled={deletePreset.isPending} aria-label={`Delete preset ${preset.name}`} onClick={() => void handleDelete(preset.name)}>
+              Delete
+            </button>
+          </li>
+        ))}
+      </ul>
+      {loadPreset.isError && <p className="error">{(loadPreset.error as Error).message}</p>}
+      {deletePreset.isError && <p className="error">{(deletePreset.error as Error).message}</p>}
+
+      {lastLoadResult && (
+        <section className="card">
+          <h4>
+            Load result: {lastLoadResult.name} — {lastLoadResult.summary.ok}/{lastLoadResult.summary.total} fully applied
+            {lastLoadResult.summary.partial || lastLoadResult.summary.failed
+              ? `, ${lastLoadResult.summary.partial} partial, ${lastLoadResult.summary.failed} failed`
+              : ""}
+          </h4>
+          <ul>
+            {lastLoadResult.results.map((result) => (
+              <li key={`${result.sourceIndex}-${result.targetIndex}`}>
+                {result.sourceIndex} → {result.targetIndex}: {result.status}
+                {result.error ? ` (${result.error})` : ""}
+                {result.sections.length > 0 ? ` [${result.sections.map(presetSectionOutcomeLabel).join(", ")}]` : ""}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The console's single USB player/recorder module — verified against real hardware (a WING Rack
+ * unit) that there is no separate SD-card module; whatever's plugged into the one USB port is what
+ * both `/play` and `/rec` operate on. Polls every 3s (not pushed, unlike the Mixer tab) since
+ * these fields don't currently push subscription updates the way channel/bus params do.
+ */
+/** 214.5 → "3:34", 4000 → "1:06:40". */
+function formatClock(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "—";
+  const total = Math.floor(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = String(total % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
+function WingMediaTab() {
+  const mediaQuery = useMediaState();
+  const playAction = usePlayAction();
+  const recAction = useRecAction();
+  const [playFile, setPlayFile] = useState("");
+  const [repeatError, setRepeatError] = useState<string>();
+
+  if (mediaQuery.isLoading) return <p>Loading USB media module state...</p>;
+  if (mediaQuery.isError) return <p className="error">{(mediaQuery.error as Error).message}</p>;
+  if (!mediaQuery.data) return null;
+
+  const { usb, play, rec } = mediaQuery.data;
+
+  function setRepeat(on: boolean) {
+    setRepeatError(undefined);
+    void writeOutcome(setWingValue("/play/repeat", on ? 1 : 0)).then((error) => {
+      setRepeatError(error);
+      // The button shows the console's state: read it now rather than at the next poll.
+      void mediaQuery.refetch();
+    });
+  }
+
+  return (
+    <div className="mixer-stage-groups">
+      <section className="card">
+        <h3>USB</h3>
+        <dl className="kv-list">
+          <dt>State</dt>
+          <dd>{usb.state || "—"}</dd>
+          <dt>Volume</dt>
+          <dd>{usb.volumeName.trim() || "none plugged in"}</dd>
+        </dl>
+      </section>
+
+      <section className="card">
+        <h3>Player</h3>
+        <dl className="kv-list">
+          <dt>State</dt>
+          <dd>
+            <span className={"state-chip" + (play.state === "PLAY" ? " state-chip--on" : "")}>{play.state || "—"}</span>
+          </dd>
+          <dt>File</dt>
+          <dd>{play.file || "—"}</dd>
+          <dt>Track</dt>
+          <dd>{[play.artist, play.song].filter(Boolean).join(" — ") || "—"}{play.album ? ` (${play.album})` : ""}</dd>
+          <dt>Position</dt>
+          <dd className="media-progress">
+            <span className="media-progress__time">
+              {formatClock(play.pos.seconds)} / {formatClock(play.total.seconds)}
+            </span>
+            {play.total.seconds > 0 && (
+              <span className="media-progress__track" role="progressbar" aria-valuemin={0} aria-valuemax={play.total.seconds} aria-valuenow={play.pos.seconds}>
+                <span className="media-progress__fill" style={{ width: `${Math.min(100, (play.pos.seconds / play.total.seconds) * 100)}%` }} />
+              </span>
+            )}
+          </dd>
+          <dt>Format</dt>
+          <dd>
+            {play.format} {play.resolution}-bit {play.rate}kHz {play.channels}ch
+          </dd>
+        </dl>
+        <div className="mixer-fade-actions">
+          <button onClick={() => playAction.mutate({ action: "PREV" as WingPlayAction })} disabled={playAction.isPending}>
+            Prev
+          </button>
+          <button
+            className={play.state === "PLAY" ? "mixer-mute mixer-mute--on" : "mixer-mute"}
+            onClick={() => playAction.mutate({ action: "PLAY" as WingPlayAction })}
+            disabled={playAction.isPending}
+          >
+            Play
+          </button>
+          <button onClick={() => playAction.mutate({ action: "PAUSE" as WingPlayAction })} disabled={playAction.isPending}>
+            Pause
+          </button>
+          <button onClick={() => playAction.mutate({ action: "STOP" as WingPlayAction })} disabled={playAction.isPending}>
+            Stop
+          </button>
+          <button onClick={() => playAction.mutate({ action: "NEXT" as WingPlayAction })} disabled={playAction.isPending}>
+            Next
+          </button>
+          <button
+            className={play.repeat ? "mixer-mute mixer-mute--on" : "mixer-mute"}
+            onClick={() => setRepeat(!play.repeat)}
+          >
+            Repeat: {play.repeat ? "On" : "Off"}
+          </button>
+        </div>
+        {playAction.isError && <p className="error">{(playAction.error as Error).message}</p>}
+        {repeatError && <p className="error">Repeat — {repeatError}</p>}
+
+        {play.songs.length > 0 && (
+          <ul className="scene-list">
+            {play.songs.map((track) => (
+              <li
+                key={track.index}
+                className={track.index === play.currentIndex ? "scene-list__item scene-list__item--current" : "scene-list__item"}
+              >
+                <span className="scene-list__label">
+                  <span>
+                    <span className="scene-list__index">{track.index}</span> {track.name}
+                  </span>
+                  {track.index === play.currentIndex && <small>{play.state === "PLAY" ? "Playing" : "Loaded"}</small>}
+                </span>
+                <button
+                  disabled={playAction.isPending}
+                  onClick={() => playAction.mutate({ action: "PLAY" as WingPlayAction, index: track.index })}
+                >
+                  Play
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <label className="param-field">
+          <span className="param-field__label">Play file</span>
+          <input type="text" value={playFile} onChange={(event) => setPlayFile(event.target.value)} placeholder="path on the USB stick" />
+          <button
+            onClick={() => playAction.mutate({ action: "PLAYFILE" as WingPlayAction, file: playFile })}
+            disabled={!playFile || playAction.isPending}
+          >
+            Play file
+          </button>
+        </label>
+      </section>
+
+      <section className="card">
+        <h3>Recorder</h3>
+        <dl className="kv-list">
+          <dt>State</dt>
+          <dd>
+            <span className={"state-chip" + (rec.state === "REC" ? " state-chip--rec" : "")}>{rec.state || "—"}</span>
+          </dd>
+          <dt>File</dt>
+          <dd>{rec.file || "—"}</dd>
+          <dt>Path</dt>
+          <dd>{rec.path || "—"}</dd>
+          <dt>Elapsed</dt>
+          <dd>{formatClock(rec.time.seconds)}</dd>
+          <dt>Format</dt>
+          <dd>
+            {rec.resolution}-bit {rec.channels}ch
+          </dd>
+        </dl>
+        <div className="mixer-fade-actions">
+          <button
+            className={rec.state === "REC" ? "mixer-mute mixer-mute--active" : "mixer-mute"}
+            onClick={() => recAction.mutate("REC")}
+            disabled={recAction.isPending}
+          >
+            Rec
+          </button>
+          <button onClick={() => recAction.mutate("PAUSE")} disabled={recAction.isPending}>
+            Pause
+          </button>
+          <button onClick={() => recAction.mutate("STOP")} disabled={recAction.isPending}>
+            Stop
+          </button>
+          <button onClick={() => recAction.mutate("NEWFILE")} disabled={recAction.isPending}>
+            New File
+          </button>
+        </div>
+        {recAction.isError && <p className="error">{(recAction.error as Error).message}</p>}
+      </section>
+    </div>
+  );
+}

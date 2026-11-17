@@ -1,0 +1,352 @@
+# Configuration
+
+There are two places settings live, and the relationship between them is the one thing worth
+reading before anything else.
+
+- **`data/config.json`** — the server's own state file. It is the source of truth.
+- **Environment variables** — mostly *seeds* for that file, used once and then ignored.
+
+## The trap: environment variables are not overrides
+
+For the console settings and for the auth token, an environment variable is read **only when the
+config file has nothing to say**. Once a value is in `data/config.json`, that value wins forever
+and the environment variable is ignored.
+
+```
+WING_HOST=192.168.1.50  →  first boot  →  written to data/config.json
+WING_HOST=192.168.1.99  →  every boot after that  →  ignored
+```
+
+This is deliberate: the dashboard's Config tab has to be able to change the console's address, and
+a restart must not silently undo what you set there. But it does mean that **editing `.env` after
+the first run appears to do nothing**, which is worth an hour of anyone's time the first time it
+happens.
+
+Which rule applies where:
+
+| Setting | Behaviour |
+| --- | --- |
+| `WING_*` (console address, ports, OSC mirror, bridge) | Seeds `plugins.wing` on first boot only. `defaultWingConfigFromEnv()` runs only when the store is empty. |
+| `MCP_AUTH_TOKEN`, `PUBLIC_URL` | Persisted the first time they are used; ignored once a value is stored. |
+| `MCP_*` hardening (`MCP_ALLOWED_ORIGINS`, `MCP_RATE_LIMIT_MAX`, …) | **Re-read on every boot.** Never persisted. A stored `server.security` block wins if present. |
+| `MCP_HTTP_ENABLED`, `MCP_STDIO_ENABLED` | **Re-read on every boot, and the reverse of the row above: the environment/flag wins over a stored `server.transports` block**, not the other way round. See [`server.transports`](#servertransports). |
+| `PORT`, `MCP_CONFIG_PATH`, `MCP_DASHBOARD_DIST`, `WING_PRESETS_DIR`, `WING_JOURNAL_FILE`, `WING_MIC_CALIBRATIONS_DIR` | Read from the environment every boot; never stored. |
+
+The hardening block and the transports block are both deliberate exceptions to the "file wins"
+rule at the top of this page, in opposite directions. Hardening describes where the server is
+*deployed*, not a preference someone picked once — honouring a stale origin allowlist because an
+older value had reached disk is precisely the failure worth avoiding, so the environment is
+re-read every boot but a stored block still wins over it. Transports are the other way round:
+which ones a given launch serves is a property of *that invocation* — `wing-mcp-server --stdio` on
+the command line is a client asking for stdio right now, and a line in a config file must not
+silently override that.
+
+The startup banner tells you what is actually in force:
+
+```
+wing-mcp-server listening on port 8787
+Hardening: origin checks, rate limit 30/60s
+```
+
+## What `data/config.json` looks like
+
+`data/config.json` is never committed (`data/*` is git-ignored) and never copied into the Docker
+image: it holds the master token, the OAuth clients and the passkeys. The repository tracks
+[`data/config.sample.json`](../data/config.sample.json) instead — a secret-free starting point that
+a test keeps valid against the current schemas. Copying it is optional (the first boot writes the
+file on its own); when you do, `cp data/config.sample.json data/config.json` and edit `host`.
+
+A fully populated file, for reference:
+
+```json
+{
+  "version": 1,
+  "server": {
+    "authToken": "…",
+    "publicUrl": "https://wing.example.com",
+    "transports": { "http": true, "stdio": false },
+    "security": {
+      "allowedOrigins": ["https://wing.example.com"],
+      "allowedHosts": ["wing.example.com"],
+      "bindHost": "127.0.0.1",
+      "rateLimit": { "max": 30, "windowMs": 60000 },
+      "trustProxy": 1
+    },
+    "tools": {
+      "profile": "core",
+      "enable": ["wing_meter_stats"],
+      "disable": ["lighting"]
+    },
+    "oauthClients": { "…": {} },
+    "oauthTokens": [],
+    "passkeys": {}
+  },
+  "plugins": {
+    "wing": {
+      "host": "192.168.1.50",
+      "oscPort": 2223,
+      "discoveryPort": 2222,
+      "meterTcpPort": 2222,
+      "meterUdpPort": 14135,
+      "warmCacheOnConnect": true,
+      "oscMirrorEnabled": false,
+      "oscMirrorHost": "",
+      "oscMirrorPort": 0,
+      "showMode": false,
+      "boxMap": {},
+      "bridgeEnabled": false,
+      "bridgeOsc": true,
+      "bridgeNative": false,
+      "bridgeOscPort": 2223,
+      "bridgeNativePort": 2222,
+      "bridgeDiscovery": false,
+      "bridgeBindAddress": "",
+      "bridgeName": "",
+      "bridgeAdvertiseHost": "",
+      "bridgeSerialMode": "derived",
+      "bridgeProtectGlobal": true,
+      "bridgeSafes": { "ch": [], "aux": [], "bus": [], "main": [], "mtx": [], "dca": [] },
+      "bridgeSafesMode": "blacklist",
+      "bridgeSafesScope": "mix",
+      "bridgeProfiles": []
+    }
+  }
+}
+```
+
+### `server`
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `authToken` | generated | 192 bits of randomness on first boot if you do not supply one. This is the master credential; it is never logged — `wing-mcp-server --print-token` prints it. |
+| `publicUrl` | `http://localhost:<PORT>` | The OAuth issuer **and** the WebAuthn relying-party origin. See [remote-access.md](remote-access.md). |
+| `oauthClients` | `{}` | Dynamically-registered MCP clients, kept so a restart does not disconnect them. Contains client secrets. |
+| `oauthTokens` | absent | Access and refresh tokens issued to those clients — stored as SHA-256 hashes, never in the clear. An access token lasts 24 hours and is good for `/mcp` only; a refresh token lasts 90 days from its last use and is replaced on every refresh. Revoke a client from the dashboard's Overview page (or `DELETE /api/auth/oauth-clients/<id>`). |
+| `passkeys` | absent | Registered passkeys and the web sessions they opened. Session tokens are stored hashed, not in the clear. |
+| `security` | absent | See below. Absent means none of it is applied. |
+| `transports` | absent | See [`server.transports`](#servertransports) below. Nothing in this server writes it — absent, or editing it by hand, is the only way it is ever set. |
+| `tools` | absent | See below. Absent means every tool is advertised — today's behaviour. |
+
+### `server.security`
+
+Every field is optional, and **absent means the server behaves exactly as it did before this block
+existed**. Nothing here is imposed on a LAN install, because a wrong origin allowlist locks you out
+of your own console.
+
+| Key | Env | Effect when absent |
+| --- | --- | --- |
+| `allowedOrigins` | `MCP_ALLOWED_ORIGINS` (comma-separated) | No `Origin` check on `/mcp`. Also accepted as `Origin` by the dashboard's WebSocket (`/api/ws`), on top of the request's own host and `publicUrl`. |
+| `allowedHosts` | `MCP_ALLOWED_HOSTS` | No `Host` check on `/mcp`. |
+| `bindHost` | `MCP_BIND_HOST` | Listens on every interface. **Leave it unset under Docker** — binding `127.0.0.1` inside a container makes the server unreachable from the host. |
+| `rateLimit` | `MCP_RATE_LIMIT_MAX`, `MCP_RATE_LIMIT_WINDOW_MS` | No limit on failed authentication. Only failures are counted, so a working dashboard is never throttled. |
+| `trustProxy` | `MCP_TRUST_PROXY` | `req.ip` is the socket address. Required with `rateLimit` behind a proxy — see [remote-access.md](remote-access.md). |
+| `quietToken` | `MCP_QUIET_TOKEN` | The token stays out of the startup banner — absent means `true`. Only an explicit `false` prints the dashboard URL with the token in it (and says so on the `Hardening:` line). |
+
+Three hardening measures are **not** configurable, because none can lock anyone out: the server
+always refuses to be framed (`X-Frame-Options: DENY`, `frame-ancestors 'none'`), it always
+writes `data/config.json` as `0600` inside a `0700` directory, and its WebSocket endpoint always
+refuses a browser `Origin` that is neither its own host, `publicUrl`, nor in `allowedOrigins`
+(see [websocket-protocol.md](websocket-protocol.md)).
+
+### `server.transports`
+
+Which transports this server answers MCP on. Both fields are plain booleans, and each is resolved
+on its own — a stored `{"stdio": true}` does not also decide `http`, so it can never silently
+override a `--no-http` given alongside it on the command line.
+
+| Key | Env | Default |
+| --- | --- | --- |
+| `http` | `MCP_HTTP_ENABLED` | `true` — the dashboard, the REST API and `/mcp`. |
+| `stdio` | `MCP_STDIO_ENABLED` | `false` — MCP over stdin/stdout, for a client that spawns this process itself. |
+
+Unlike every other block on this page, **the environment wins over this one**, not the reverse —
+see the table in [The trap](#the-trap-environment-variables-are-not-overrides) above. Nothing in
+this server ever writes `server.transports`: there is no dashboard control and no first-boot seed
+for it, only the `--stdio`/`--no-http` flags (or their env vars) for a single launch, and hand-
+editing this file for a standing default. Both transports resolving to `false` — env, file, and
+defaults all agreeing on nothing — refuses to start, with a message naming both flags.
+
+### `server.tools`
+
+Every tool the server registers is sent to any connected MCP client on every `tools/list` —
+descriptions, parameter schemas and all. On a full install that is **~102 KiB, roughly 26,000
+tokens**, before a client has called anything. This block lets you cut that down to what a given
+deployment actually needs, without touching what's registered — nothing here changes what a tool
+*does*, only whether it's advertised and callable at all. **Absent means every tool is exposed**,
+exactly as before this block existed.
+
+The easiest way to change it is the dashboard's **Tools** page, which shows the same numbers this
+section describes and writes this block for you. To edit by hand:
+
+```json
+"tools": {
+  "profile": "core",
+  "enable": ["wing_meter_stats"],
+  "disable": ["lighting"]
+}
+```
+
+- `profile` picks a named, plugin-declared starting point. The WING plugin ships four: `all`
+  (every group — the default), `core` (the families a live show actually touches day to day —
+  channels, buses, DCAs, scenes, sends, fades, names, history/undo/status, the generic escape hatch —
+  48 tools instead of 140), `safe` (every tool that only reads — no fader move, scene recall or any other write is
+  possible — for a client you don't want touching the console at all), and `none` (nothing, as a
+  blank slate for `enable`). `safe` is computed from each tool's own read/write nature rather than
+  picking whole groups, since almost every group mixes a read tool with the write it pairs with.
+  An unrecognized profile id — a typo such as `readonly` for `safe`, or a profile an upgrade
+  removed — is reported (see `unknown` below, and a warning at boot) and **falls back to read-only
+  tools only**: a slip on a restrictive profile must never expose every write tool. The dashboard
+  and `PUT /api/tools` refuse an unknown profile outright.
+- `enable` / `disable` are lists where **each entry is either a group id or an exact tool name** —
+  the two never collide, since every tool name starts with `wing_` and no group id does. They
+  override the profile, group-level entries first, then tool-level ones override those; `disable`
+  wins over `enable` at the same level. There is **no wildcard** — a group or tool added later is
+  unaffected by an existing `enable`/`disable` list, on purpose, so upgrading never silently hides
+  (or exposes) something new.
+- A name that matches neither a known group nor a known tool is never an error: it's ignored and
+  reported back under `unknown` in the dashboard and in `GET`/`PUT /api/tools`'s response, in case
+  it's a typo or a tool renamed by an upgrade.
+- The group ids and tool names themselves aren't hand-documented here, because that list would
+  drift the moment a tool is added or renamed — the dashboard's Tools page and `GET /api/tools`
+  are the authoritative, always-current list, each with its measured byte and token cost.
+
+| Env | Effect when absent |
+| --- | --- |
+| `MCP_TOOL_PROFILE` | No profile override — `all` unless a persisted block says otherwise. |
+| `MCP_TOOLS_ENABLE`, `MCP_TOOLS_DISABLE` (comma-separated) | No overrides. |
+
+Same rule as the hardening block above: these are **re-read on every boot, never persisted**, and
+a stored `server.tools` block wins over them outright rather than merging with them.
+
+Hiding a tool hides it from `tools/list` **and** refuses `tools/call` for it — a client that still
+tries gets a clear "disabled" result, not a silent failure. This applies to **every transport**: an
+HTTP session and a stdio session (a desktop client that spawns the server) see exactly the same
+set. It has no effect whatsoever on the dashboard or the `/api/plugins/*` routes, so there is no
+way to lock yourself out of your own console by hiding too much. Changes reach every connected MCP
+client immediately — the stdio session included — via a single `notifications/tools/list_changed`
+per session; a client that ignores that notification picks up the change the next time it
+connects, since every new session is built from the same persisted choice.
+
+### `plugins.wing`
+
+Seeded from `WING_*` on first boot, editable from the dashboard's Config tab afterwards.
+
+| Key | Env | Default | Notes |
+| --- | --- | --- | --- |
+| `host` | `WING_HOST` | `""` | Empty is valid: the server boots and simply does not connect until you set it. |
+| `oscPort` | `WING_OSC_PORT` | `2223` | OSC control, UDP. |
+| `discoveryPort` | `WING_DISCOVERY_PORT` | `2222` | `WING?` broadcast, UDP. |
+| `meterTcpPort` | `WING_METER_TCP_PORT` | `2222` | Metering subscription, TCP. |
+| `meterUdpPort` | `WING_METER_UDP_PORT` | `14135` | Where the console pushes meter frames. Announced to the console by number, so under Docker the host and container sides must match. |
+| `warmCacheOnConnect` | — | `true` | Pre-reads console state on connect. |
+| `oscMirrorEnabled` / `oscMirrorHost` / `oscMirrorPort` | `WING_OSC_MIRROR_*` | off | Forwards every OSC message and meter packet verbatim to another host. |
+| `showMode` | `WING_SHOW_MODE` | `false` | Refuses any audible write — from any MCP tool: faders, mutes, sends, patch, processing, scene recall... anything but name, color, icon, LED, tags, `clink` — unless the call passes `confirm: true`. For running a show. **MCP tools only:** the dashboard's REST writes (`POST /api/plugins/wing/set`, `/bulk-set` and the other write routes, also when sent over the WebSocket) are not gated by it — see the note below the table. |
+| `boxMap` | — | `{}` | Which stage box sits on which port range, e.g. `{"A": [{"range": [9, 16], "device": "DL8-2", "model": "Midas DL8"}]}`. Labels patch listings and exports ("AES50-A 11 = DL8-2 port 3"). Set it with the `wing_set_box_map` tool; not shown in the Config tab form (use the Patch tab). A personal mixer hung off another box (a P16-M on an Ultranet OUT) carries `"via": "<host device>"` and owns no console port; `"feed": {"group": "A", "range": [33, 48]}` says which console output ports (16 at most, numbered 1.. on the P16) it plays — default: tracks 33-48 on a DL16/DL32/S16/S32/X32/HUB4, the first 16 ports on a DN4816U. One entry per P16, each with its own `feed`. A box plugged into a HUB4 (DL8s on its ports 1-4 = A 1-8, 9-16, 17-24, 25-32) keeps its own range and adds `"hub": "<hub device>"`; the hub itself is an entry over the ports it serves (`"range": [33, 48]`). A DL16 or S16 has output modes (its front buttons): `"outOffset": 8` (or `16`) makes its eight XLR outputs follow AES50 ch 9-16 (or 17-24) of the box instead of ch 1-8, and `"splitter": true` makes its Ultranet carry the box's own inputs 1-16 instead of ch 33-48, so a P16-M plugged into it shows those inputs. Give `model` so the patch sheet recognises the hardware (Midas DL8, Klark Teknik DN4816U, Behringer X32 Rack, Behringer WING Rack, Behringer WING Compact, Behringer WING Full, Behringer S16, Behringer S32, Behringer P16-M, Midas DL16/DL32 and HUB4). Key `LCL` describes the console's own local ports (e.g. `"LCL": [{"range": [1, 24], "device": "Local", "model": "Behringer WING Rack"}]`); anything else gets a generic page). |
+
+> **Show mode and the dashboard (current behaviour):** the dashboard's own write routes (`POST /api/plugins/wing/set`, `/bulk-set` and the other `/api/plugins/wing/...` write routes, over HTTP or over REST-over-WebSocket) do **not** go through show mode: they write without `confirm`, even while show mode is on. They are not opened as a journal batch either, so `wing_history` / `wing_undo` cannot see or revert them (they only count towards the unsaved-changes total), and only text keys (names) are read back — a fader or mute value is not verified the way `wing_set` / `wing_bulk_set` verify it. Show mode, the undo journal and full read-back verification apply to MCP tool calls.
+
+### Patch sheet (PDF)
+
+`wing_patch_pdf` (tool) and the dashboard's "Patch PDF" button (`GET /api/plugins/wing/io/patch.pdf?naming=`) render the stage patch from the live console and `boxMap`: an overview page, then one page per box listing its inputs and outputs (stereo pairs and L/R bus outputs are merged). `naming` picks the labels: `io` the input's/output's own name, `channel` (default) the channel's name first then the input's then the output's, `full` input + channel(s) + output. Only table rendering exists so far.
+
+
+| `bridgeEnabled` | `WING_BRIDGE_ENABLED` | `false` | Tablets and OSC apps connect to this server instead of the console: the console sees one connection, and strips marked safe cannot be changed from them. Never reconnects the console when changed. |
+| `bridgeOsc` / `bridgeOscPort` | `WING_BRIDGE_OSC` / `WING_BRIDGE_OSC_PORT` | on / `2223` | The OSC listener (TouchOSC, Companion...). Apps' subscriptions (`/*s`, `/*S`) are served by the server, which holds the console's one subscription. |
+| `bridgeBindAddress` | `WING_BRIDGE_BIND_ADDRESS` | `""` | Interface to listen on, e.g. the tablet-side NIC of a two-NIC server. Empty: every interface. |
+| `bridgeProtectGlobal` | `WING_BRIDGE_PROTECT_GLOBAL` | `true` | While any strip is safe, bridged clients may not recall scenes (`/$ctl/lib`) or write `/cfg` (solo included), except `/cfg/rta` (the RTA's source). |
+| `bridgeSafes` | `WING_BRIDGE_SAFE_CH`, `_AUX`, `_BUS`, `_MAIN`, `_MTX`, `_DCA` | none | Strips bridged clients may not change, 1-based (`{"ch": [1, 2], "bus": [16]}`; env: `1,2`). A channel/aux safe covers the strip and its patched input (and its stereo partner and alt source), not its sends or main assigns. A bus/main/matrix safe covers the strip and every send coming into it, not its own outgoing sends. Set from the dashboard's Bridge tab or `wing_bridge_set_safes`; MCP tools and the dashboard are not restricted. |
+| `bridgeSafesMode` / `bridgeSafesScope` | — | `blacklist` / `mix` | How `bridgeSafes` reads for devices no profile matches: `blacklist`, the strips listed are protected; `whitelist`, only they are writable (with `bridgeSafesScope` "mix" or "full", as for a profile) and everything else is read-only. |
+| `bridgeProfiles` | — | `[]` | Per-device rights: `[{"id": "drums", "name": "Drums", "match": {"mac": "d2:e2:2d:b9:f4:86"}, "mode": "allow", "scope": "mix", "allow": {"bus": [6]}}]`. A profile matches on every one of `match.ip`, `match.mac` (from the server's ARP table) and `match.model` (WING-Q's device model) it gives — none given, every device — and the most specific match wins. `mode: "allow"` makes everything read-only for that device except the listed strips — with `scope: "mix"`, an allowed bus/main/matrix entirely but only the mixing controls of the sends into it (level, on, pan, pre/post, pan links), and only fader/mute/pan of an allowed channel/aux/DCA; `mode: "safes"` adds `safes` to the global ones. Global safes apply on top, unless an `allow` profile sets `applyGlobal: false`: its list then wins. Set from the Bridge tab or `wing_bridge_set_profiles`. See [bridge.md](bridge.md). |
+| `bridgeNative` / `bridgeNativePort`, `bridgeDiscovery`, `bridgeName`, `bridgeAdvertiseHost`, `bridgeSerialMode` | `WING_BRIDGE_NATIVE`, `_NATIVE_PORT`, `_DISCOVERY`, `_NAME`, `_ADVERTISE_HOST`, `_SERIAL_MODE` | off / `2222` / off / `""` / `""` / `derived` | The native listener for WING-Q, Co-Pilot and WING Edit (TCP), all multiplexed onto one console connection with meters from the server's own stream, and `WING?` discovery on the same port number (UDP) so they list the bridge as `bridgeName` (default `<console name>-BR`), advertising `bridgeAdvertiseHost` (default: the interface facing each app) and the serial `<serial>-BR` (`derived`) or the console's own (`real`). Beta, off by default — see [bridge.md](bridge.md). |
+
+All port fields are validated as integers in 1–65535; enabling the mirror requires a host and
+a valid port. With the bridge on and the console on this machine (`localhost`/`127.0.0.1`, e.g.
+fake-wing), the bridge may not take the console's own ports: use 3223 (and 3222) instead.
+
+Safes are only enforced if the apps cannot reach the console directly. Put the console on its own
+network or VLAN, give the server a second interface and set `bridgeBindAddress` to the tablet
+side, or firewall the console; otherwise the bridge is a convenience, not a guarantee.
+
+## Secrets
+
+`data/config.json` holds the master auth token, the client secret of every registered OAuth client,
+the (hashed) tokens those clients hold, and the passkey state. Anyone who can read it can drive the
+console.
+
+The server creates it `0600` in a `0700` directory, with the mode applied at creation rather than
+afterwards, so the contents are never briefly world-readable. A file written by an older version is
+tightened on load. Check it:
+
+```bash
+stat -c %a data/config.json    # 600
+```
+
+Presets and mic calibrations (`data/presets/`, `data/mic-calibrations/`) contain no credentials and
+are left at the usual permissions.
+
+## Changing a persisted value
+
+Because the file wins over the environment, changing `WING_HOST`, `MCP_AUTH_TOKEN` or `PUBLIC_URL`
+after the first run means changing the file — or, for the console settings, using the dashboard,
+which is the intended route.
+
+To edit by hand:
+
+```bash
+# stop the server first: it writes the whole file atomically, so a concurrent edit is lost
+systemctl --user stop wing-mcp-server     # or: docker compose stop
+$EDITOR data/config.json
+systemctl --user start wing-mcp-server
+```
+
+To rotate the auth token, delete `server.authToken` and restart: a new one is generated (read it
+with `wing-mcp-server --print-token`). Every client you gave the old token directly needs the new one.
+OAuth clients are unaffected — they hold tokens of their own; to cut one off, revoke it from the
+dashboard's Overview page instead. (A client that completed the flow *before* per-client tokens
+existed was handed the master token itself: rotating it is what ends that access.)
+
+To start over completely, stop the server and delete `data/config.json`. You lose the token, the
+registered OAuth clients and any passkeys; presets and calibrations are separate files and survive.
+
+## If the file is corrupt
+
+On startup, a `data/config.json` that is not valid JSON, or whose shape is wrong, is **renamed to
+`config.json.corrupt-<timestamp>` and replaced with defaults**.
+
+The server keeps running, which is the point — but note what that costs you: a new auth token is
+generated, so **every client's stored credential stops working**, registered OAuth clients are
+forgotten, and passkeys are gone. If clients suddenly cannot authenticate after a restart, look for
+a `.corrupt-` file next to the config before looking anywhere else.
+
+A file that exists but **cannot be read** — wrong permissions, a directory in its place, an I/O
+error — is different: the server refuses to start and says why, rather than carrying on with
+defaults and then writing a fresh token over a file it merely failed to read.
+
+A malformed `server.security` or `server.tools` block is handled more gently: it is reported on
+stderr and skipped, falling back to the environment, rather than taking the whole file down with
+it.
+
+## Where the files live
+
+| | Default | Env |
+| --- | --- | --- |
+| Config | `./data/config.json` | `MCP_CONFIG_PATH` |
+| Presets | `presets/` next to the config file | `WING_PRESETS_DIR` |
+| Undo journal | `journal.json` next to the config file | `WING_JOURNAL_FILE` |
+| Mic calibrations | `mic-calibrations/` next to the config file | `WING_MIC_CALIBRATIONS_DIR` |
+
+The config path is **relative to the working directory**, not to the install location, and the
+other three follow it. Running the server from a different directory gives you a different, empty
+config — under systemd, set `WorkingDirectory=` or use an absolute `--config` / `MCP_CONFIG_PATH`. The Docker image uses `/app/data` throughout, which is
+the declared volume.
+
+Before presets and mic calibrations followed the config file, they lived in `./data/` under the
+working directory. If that folder still holds some and the new one is empty, the server says so on
+startup; move the files, or point `WING_PRESETS_DIR` / `WING_MIC_CALIBRATIONS_DIR` at the old place.
+
+The undo journal keeps the last 200 write batches (and at most 4 MB, oldest dropped first) across
+restarts. `wing_undo` with no batch id only undoes a batch this server process made: one from
+another session (an earlier run, or another process) may be days old or from another show, so it
+takes its id from `wing_history`, which marks it. Several server processes may share the journal
+(two stdio client sessions, say): each save folds in what the others wrote. A file that cannot be
+read is renamed `journal.json.corrupt-<time>` and a fresh journal starts.

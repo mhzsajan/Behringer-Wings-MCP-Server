@@ -1,0 +1,104 @@
+{
+  "name": "@bawaaaaah/wing-mcp-server",
+  "version": "0.3.0",
+  "description": "MCP server and web dashboard for the Behringer WING digital mixing console",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "behringer",
+    "wing",
+    "osc",
+    "mixing-console",
+    "audio"
+  ],
+  "license": "MIT",
+  "homepage": "https://github.com/bawaaaaah/wing-mcp-server#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bawaaaaah/wing-mcp-server.git"
+  },
+  "bugs": {
+    "url": "https://github.com/bawaaaaah/wing-mcp-server/issues"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "wing-mcp-server": "./dist/cli.js"
+  },
+  "files": [
+    "dist/",
+    "web/dist/",
+    ".env.sample",
+    "THIRD_PARTY_NOTICES.md",
+    "data/config.sample.json",
+    "docs/install-npm.md",
+    "docs/install-docker.md",
+    "docs/configuration.md",
+    "docs/bridge.md",
+    "docs/remote-access.md",
+    "docs/websocket-protocol.md",
+    "docs/wing-protocol/"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
+  "workspaces": [
+    "web"
+  ],
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,web \"tsx watch src/index.ts\" \"npm:dev -w web\"",
+    "build": "tsc -p tsconfig.build.json && npm run build -w web",
+    "start": "node dist/index.js",
+    "test": "mocha --import=tsx --require test/setup/no-unhandled-errors.ts 'test/**/*.test.ts' --recursive --timeout 20000",
+    "test:coverage": "nyc npm test",
+    "lint": "node tools/eslint/run.mjs .",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p web/tsconfig.json",
+    "docs:gen:wing": "tsx scripts/generate-wing-docs.ts",
+    "probe:rta": "tsx scripts/probe-rta-source.ts",
+    "fake-wing": "tsx scripts/fake-wing.ts",
+    "wing:capture": "tsx scripts/wing-native-capture.ts",
+    "prepack": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.1",
+    "@msgpack/msgpack": "^3.1.3",
+    "@simplewebauthn/server": "^14.0.2",
+    "express": "^5.2.1",
+    "osc": "^2.4.5",
+    "pdfkit": "0.17.2",
+    "ws": "^8.22.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/chai": "^5.2.3",
+    "@types/express": "^5.0.6",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^26.2.0",
+    "@types/pdfkit": "^0.17.7",
+    "@types/ws": "^8.18.1",
+    "chai": "^6.2.2",
+    "concurrently": "^10.0.4",
+    "mocha": "^12.0.2",
+    "nyc": "^18.0.0",
+    "playwright": "^1.62.1",
+    "tsx": "^4.23.12",
+    "typescript": "^7.0.2"
+  },
+  "overrides": {
+    "ws": "$ws"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}
