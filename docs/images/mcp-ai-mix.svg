@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" role="img" aria-label="Illustration: the mixing console as the hub connecting AI, laptop, phone and router">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1020"/><stop offset="1" stop-color="#16203a"/></linearGradient>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+
+  <!-- glowing connection lines from hub to satellites -->
+  <g stroke="#4f7cff" stroke-width="3" opacity="0.75" fill="none">
+    <path d="M600 340 C 480 300, 360 250, 230 190"/>
+    <path d="M600 340 C 720 300, 840 250, 970 190"/>
+    <path d="M600 340 C 480 420, 360 470, 230 520"/>
+    <path d="M600 340 C 720 420, 840 470, 970 520"/>
+    <path d="M600 340 L 600 130"/>
+  </g>
+  <g fill="#8fb4ff" opacity="0.9">
+    <circle cx="230" cy="190" r="5"/><circle cx="970" cy="190" r="5"/>
+    <circle cx="230" cy="520" r="5"/><circle cx="970" cy="520" r="5"/><circle cx="600" cy="130" r="5"/>
+  </g>
+
+  <!-- central hub: mixing console -->
+  <rect x="470" y="285" width="260" height="115" rx="12" fill="#232a36" stroke="#6d7b96" stroke-width="2"/>
+  <rect x="487" y="300" width="226" height="60" rx="5" fill="#0e2233" stroke="#4a5262"/>
+  <g fill="#16324a">
+    <rect x="494" y="308" width="24" height="44" rx="2"/><rect x="524" y="308" width="24" height="44" rx="2"/>
+    <rect x="554" y="308" width="24" height="44" rx="2"/><rect x="584" y="308" width="24" height="44" rx="2"/>
+    <rect x="614" y="308" width="24" height="44" rx="2"/><rect x="644" y="308" width="24" height="44" rx="2"/>
+    <rect x="674" y="308" width="24" height="44" rx="2"/>
+  </g>
+  <g fill="#4ade80"><rect x="498" y="340" width="14" height="7" rx="2"/><rect x="528" y="330" width="14" height="7" rx="2"/><rect x="558" y="336" width="14" height="7" rx="2"/><rect x="588" y="326" width="14" height="7" rx="2"/><rect x="618" y="334" width="14" height="7" rx="2"/><rect x="648" y="328" width="14" height="7" rx="2"/><rect x="678" y="338" width="14" height="7" rx="2"/></g>
+  <text x="600" y="385" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18" fill="#c9d6f0">WING DESK</text>
+
+  <!-- satellite 1: AI assistant -->
+  <rect x="120" y="110" width="220" height="110" rx="12" fill="#1b2740" stroke="#4f7cff" stroke-width="2"/>
+  <text x="230" y="150" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="20" fill="#e6edff">AI assistant</text>
+  <text x="230" y="180" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#9fb2d8">build-time helper</text>
+  <text x="230" y="202" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#7f93bd">MCP tools</text>
+
+  <!-- satellite 2: laptop / Ableton + AbleSet -->
+  <rect x="860" y="110" width="220" height="110" rx="12" fill="#1b2740" stroke="#4f7cff" stroke-width="2"/>
+  <text x="970" y="150" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="20" fill="#e6edff">Laptop</text>
+  <text x="970" y="180" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#9fb2d8">Ableton + AbleSet</text>
+  <text x="970" y="202" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#7f93bd">show brain</text>
+
+  <!-- satellite 3: phone canvases -->
+  <rect x="120" y="455" width="220" height="110" rx="12" fill="#1b2740" stroke="#4f7cff" stroke-width="2"/>
+  <text x="230" y="495" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="20" fill="#e6edff">Phone</text>
+  <text x="230" y="525" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#9fb2d8">AbleSet Canvas</text>
+  <text x="230" y="547" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#7f93bd">ALT / FX buttons</text>
+
+  <!-- satellite 4: router / network -->
+  <rect x="860" y="455" width="220" height="110" rx="12" fill="#1b2740" stroke="#4f7cff" stroke-width="2"/>
+  <text x="970" y="495" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="20" fill="#e6edff">Router</text>
+  <text x="970" y="525" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="15" fill="#9fb2d8">ZTE mesh</text>
+  <text x="970" y="547" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#7f93bd">192.168.1.1</text>
+
+  <!-- satellite 5: visuals -->
+  <rect x="490" y="40" width="220" height="80" rx="12" fill="#1b2740" stroke="#f59e0b" stroke-width="2"/>
+  <text x="600" y="75" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18" fill="#e6edff">TouchDesigner</text>
+  <text x="600" y="100" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="13" fill="#fbbf24">future visuals (optional)</text>
+
+  <text x="600" y="645" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="18" fill="#9fb2d8">Illustration — the desk is the hub; MCP lets tools and people reach it</text>
+</svg>

@@ -5,14 +5,17 @@ control a Behringer WING mixing console over its own OSC protocol. This repo is 
 layer for the StageCraft live-show rig, pinned to a known-good version so a fresh Mac can rebuild
 the exact setup the show depends on.
 
-> **Current state (v0.4.1, verified 2026-11-17):** 158 tools (the MCP tool catalog currently reports
+> **Current state (v0.4.2, verified 2026-11-17):** 158 tools (the MCP tool catalog currently reports
 > 159 — a small count discrepancy that is being checked), `show` profile available, prebuilt
 > `dist/cli.js`, Node >= 22.6. The console is a WING Rack at **192.168.1.3:2223** (OSC over UDP).
 
-![Illustration of the mixing desk this server controls](docs/images/wing-console-hero.svg)
+![Illustration of the Behringer WING Compact-class desk](docs/images/wing-compact.svg)
 
-> *Illustration (not a product photo) of the Behringer WING-class desk. If you're here to run the
-> show rather than configure it, start with [docs/FOR-HUMANS.md](docs/FOR-HUMANS.md).*
+![Illustration of how the desk connects to AI, laptop, phone and router](docs/images/mcp-ai-mix.svg)
+
+> *Both are illustrations (not product photos). The show uses a WING Rack; the Compact picture shows
+> the same control surface in a smaller format. If you're here to run the show rather than configure
+> it, start with [docs/FOR-HUMANS.md](docs/FOR-HUMANS.md).*
 
 ## Credits
 
