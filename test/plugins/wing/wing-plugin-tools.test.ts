@@ -704,8 +704,9 @@ describe("wing plugin MCP tools (end-to-end via a real McpServer/Client pair)", 
   // that's the point: a change here should be a deliberate, visible part of the diff that added or
   // removed the tool, not something that slips by unnoticed.
   // 2026-11-17 rework: +12 show tools (verified scene recall, show-state snapshot/restore, FX/ALT
-  // helpers, OSC macro bursts). The full surface is now 151 tools in the `all` profile.
-  it("lists the full wing tool surface (all 151 registered tools, not a subset)", async () => {
+  // helpers, OSC macro bursts), then +6 more (panic/restore, state diff, console report, level watch,
+  // one-press cue, safe scene recall). The full surface is now 158 tools in the `all` profile.
+  it("lists the full wing tool surface (all 158 registered tools, not a subset)", async () => {
     const { tools } = await client.listTools();
     const names = tools.map((tool) => tool.name);
     expect(names).to.have.members([
@@ -862,6 +863,14 @@ describe("wing plugin MCP tools (end-to-end via a real McpServer/Client pair)", 
       "wing_osc_burst_list",
       "wing_osc_burst_run",
       "wing_osc_burst_delete",
+      // 2026-11-17 second batch — safety, monitoring & one-press cue
+      "wing_panic",
+      "wing_panic_restore",
+      "wing_show_state_diff",
+      "wing_console_report",
+      "wing_level_watch",
+      "wing_show_cue",
+      "wing_scene_recall_safe",
     ]);
   });
 

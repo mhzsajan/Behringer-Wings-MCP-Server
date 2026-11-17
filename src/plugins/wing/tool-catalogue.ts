@@ -57,6 +57,8 @@ const SHOW_PROFILE_GROUPS = [
   "show-state",
   "show-fx",
   "osc-macro",
+  "show-safety",
+  "show-watch",
 ];
 
 function buildProfiles(): ToolProfile[] {

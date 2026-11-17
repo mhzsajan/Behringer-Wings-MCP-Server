@@ -4,6 +4,11 @@ Planned and decided work. Short on purpose; long design notes live under `docs/`
 
 ## Completed (live-show console layer)
 
+- **Second batch (v0.4.1, 2026-11-17)** — `wing_panic` / `wing_panic_restore` (one-call emergency
+  mute + snapshot/restore), `wing_show_state_diff` (read-only snapshot comparison),
+  `wing_console_report` (engineer handoff report), `wing_level_watch` (meter over-level → OSC alert),
+  `wing_show_cue` (composed scene + FX + ALT + OSC cue, dry-run + stop-on-failure), and
+  `wing_scene_recall_safe` (auto-snapshot → recall → auto-restore on failure). Tool surface: 158.
 - **Verified scene recall** — `wing_scene_recall_verified` resolves by name/tag and reports before→after
   with an explicit success flag; `wing_scene_recall_batch` previews, applies in order, stops on the
   first failure and caps at 20 steps. Still no console scene SAVE (see Deferred).

@@ -41,6 +41,8 @@ import { registerScribbleTools } from "./scribble.js";
 import { registerShowFxTools } from "./show-fx.js";
 import { registerShowScenesTools } from "./show-scenes.js";
 import { registerShowStateTools } from "./show-state.js";
+import { registerShowSafetyTools } from "./show-safety.js";
+import { registerShowWatchTools } from "./show-watch.js";
 import { registerSelectedStripTools } from "./selected-strip.js";
 import { registerSoloMonitorTools } from "./solo-monitor.js";
 import { registerSourceTools } from "./source.js";
@@ -391,6 +393,20 @@ export const WING_TOOL_GROUPS: readonly WingToolGroup[] = [
     description: "Fire-and-forget plain OSC UDP to external targets (lighting/TD), plus named, saved macros — not the OSC mirror.",
     category: "show",
     register: registerOscMacroTools,
+  },
+  {
+    id: "show-safety",
+    label: "Emergency mute, state diff & report",
+    description: "One-call panic mute with restore, read-only snapshot diff, and an engineer console report.",
+    category: "show",
+    register: registerShowSafetyTools,
+  },
+  {
+    id: "show-watch",
+    label: "Level watch, one-press cue & safe recall",
+    description: "Meter over-level watch with OSC alert, composed multi-step show cue, and recall with auto-snapshot/restore.",
+    category: "show",
+    register: registerShowWatchTools,
   },
 ];
 

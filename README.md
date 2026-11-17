@@ -7,6 +7,13 @@ It speaks the WING's own OSC control protocol and its binary metering stream, an
 to an MCP client (Claude Desktop, claude.ai, any MCP-capable assistant) as 140 typed tools — plus a
 React dashboard for driving the same functionality by hand.
 
+> **v0.4.1 (2026-11-17)** adds six show tools: `wing_panic` / `wing_panic_restore` (one-call emergency
+> mute with restore), `wing_show_state_diff` (compare live state to a saved snapshot),
+> `wing_console_report` (engineer handoff report), `wing_level_watch` (meter over-level → OSC alert),
+> `wing_show_cue` (composed scene + FX + ALT + OSC cue with dry-run), and `wing_scene_recall_safe`
+> (auto-snapshot → recall → auto-restore on failure). All are in the `show` profile; tool surface is
+> now 158. See `CHANGELOG.md`.
+
 ## Credits
 
 This is a vendored, reworked copy of [bawaaaaah/wing-mcp-server](https://github.com/bawaaaaah/wing-mcp-server)
