@@ -35,6 +35,35 @@ const RECONNECT_STABLE_AFTER_MS = 3000;
 
 export type WingMeterClientStatus = "connected" | "disconnected" | "reconnecting";
 
+/**
+ * Read-only snapshot of what the metering transport is actually doing. Consumed by tools such as
+ * `wing_level_watch` so a "no samples" result can report the real state (connected-but-deaf,
+ * UDP port not bound, no subscription, ...) instead of guessing "is the meter client connected?".
+ *
+ * Counters are since client construction; timestamps are epoch ms or null if the event never happened.
+ */
+export interface WingMeterDiagnostics {
+  status: WingMeterClientStatus;
+  host: string;
+  tcpPort: number;
+  udpPort: number;
+  /** TCP control connection currently established (does NOT imply a working UDP meter stream). */
+  tcpConnected: boolean;
+  /** Local UDP listen socket currently bound. */
+  udpListening: boolean;
+  /** Number of groups in the current base + extra subscription. */
+  subscribedGroupCount: number;
+  /** Current report id, or null when not subscribed. */
+  reportId: number | null;
+  /** Every UDP datagram received, before report-id filtering or parsing. */
+  rawPacketsReceived: number;
+  /** Snapshots actually emitted (parsed AND report-id matched). */
+  snapshotsEmitted: number;
+  lastRawPacketAt: number | null;
+  lastSnapshotAt: number | null;
+  lastError: string | null;
+}
+
 export interface WingMeterClientOptions {
   host: string;
   /** default 2222 */
@@ -103,6 +132,15 @@ export class WingMeterClient extends EventEmitter {
   private reconnectTimer: NodeJS.Timeout | null = null;
   private reconnectStableTimer: NodeJS.Timeout | null = null;
   private reconnectAttempts = 0;
+  private status: WingMeterClientStatus = "disconnected";
+
+  // Diagnostic counters (see WingMeterDiagnostics). Deliberately simple and allocation-free: they
+  // are read only on demand, never per-frame (metering runs at ~20 Hz per group).
+  private diagRawPackets = 0;
+  private diagSnapshots = 0;
+  private diagLastRawAt: number | null = null;
+  private diagLastSnapshotAt: number | null = null;
+  private diagLastError: string | null = null;
 
   private explicitlyDisconnected = false;
   private connecting: Promise<void> | null = null;
@@ -131,6 +169,17 @@ export class WingMeterClient extends EventEmitter {
     // Carries no state across connections: a stream that dropped mid-escape-sequence would
     // otherwise make the first byte of this one look like a channel selector.
     this.demuxer.reset();
+
+    // Bind the local UDP listen port FIRST. The console only has a small pool of metering sessions
+    // (see RECONNECT_STABLE_AFTER_MS), and every TCP connect selects meter channel 3. If the UDP
+    // port is already taken — the live failure was two identical server instances both launched
+    // against the same config, one of which could never bind :14135 — the old order opened a fresh
+    // TCP session before discovering that, then leaked it on bind failure. Each retry leaked
+    // another session until the console started resetting new connections, and the instance that
+    // DID bind the port stopped receiving frames. Failing here means a port conflict never costs a
+    // console session at all; bindUdpSocket() short-circuits on subsequent reconnects while the
+    // socket is still valid, so this is only paid once.
+    await this.bindUdpSocket();
     await this.connectTcp();
     const socket = this.tcpSocket;
     if (!socket) {
@@ -138,17 +187,46 @@ export class WingMeterClient extends EventEmitter {
       // a console that accepts the connection then immediately resets it is the documented case
       // (see RECONNECT_STABLE_AFTER_MS above). Asserting non-null here surfaced that as an opaque
       // TypeError; reconnectNow() catches this and backs off like any other connection failure.
+      this.noteError("WING meter TCP connection closed before the metering channel could be selected");
       throw new Error("WING meter TCP connection closed before the metering channel could be selected");
     }
     socket.write(encodeChannelSelect(METER_CHANNEL_ID));
-    await this.bindUdpSocket();
     this.writeChannelPayload(encodeUdpPortAnnouncement(this.udpListenPort));
     this.clearReconnectStableTimer();
     this.reconnectStableTimer = setTimeout(() => {
       this.reconnectStableTimer = null;
       this.reconnectAttempts = 0;
     }, RECONNECT_STABLE_AFTER_MS);
-    this.emit("status", "connected" satisfies WingMeterClientStatus);
+    this.setStatus("connected");
+  }
+
+  private noteError(err: unknown): void {
+    this.diagLastError = err instanceof Error ? err.message : String(err);
+  }
+
+  private setStatus(status: WingMeterClientStatus): void {
+    if (this.status === status) return;
+    this.status = status;
+    this.emit("status", status);
+  }
+
+  /** See `WingMeterDiagnostics`. Read-only; safe to call at any time, including before connect(). */
+  getDiagnostics(): WingMeterDiagnostics {
+    return {
+      status: this.status,
+      host: this.host,
+      tcpPort: this.tcpPort,
+      udpPort: this.udpListenPort,
+      tcpConnected: this.tcpSocket !== null,
+      udpListening: this.udpSocket !== null,
+      subscribedGroupCount: this.getSubscribedGroups().length,
+      reportId: this.reportId,
+      rawPacketsReceived: this.diagRawPackets,
+      snapshotsEmitted: this.diagSnapshots,
+      lastRawPacketAt: this.diagLastRawAt,
+      lastSnapshotAt: this.diagLastSnapshotAt,
+      lastError: this.diagLastError,
+    };
   }
 
   private clearReconnectStableTimer(): void {
@@ -170,6 +248,7 @@ export class WingMeterClient extends EventEmitter {
       });
 
       socket.on("error", (err) => {
+        this.noteError(err);
         this.emit("error", err instanceof Error ? err : new Error(String(err)));
         if (!settled) {
           settled = true;
@@ -202,9 +281,18 @@ export class WingMeterClient extends EventEmitter {
       let settled = false;
 
       socket.on("error", (err) => {
+        this.noteError(err);
         this.emit("error", err instanceof Error ? err : new Error(String(err)));
         if (!settled) {
           settled = true;
+          // A socket that failed to bind holds a handle until closed. Without this, every failed
+          // bind on a fixed port leaked a dgram socket as well as the TCP session (the latter now
+          // never opened until the bind succeeds — see doConnect()).
+          try {
+            socket.close();
+          } catch {
+            // Never bound (or already closing): nothing to release.
+          }
           reject(err);
           return;
         }
@@ -259,11 +347,15 @@ export class WingMeterClient extends EventEmitter {
   }
 
   private handleUdpMessage(msg: Buffer): void {
+    this.diagRawPackets++;
+    this.diagLastRawAt = Date.now();
     this.emit("raw", msg);
     try {
       // Extra groups only ever follow the base ones, so the base parse reads the same words either way.
       const snapshot = parseMeterUdpPacket(msg, this.flattenedGroups);
       if (snapshot !== null && this.reportId !== null && snapshot.reportId === this.reportId) {
+        this.diagSnapshots++;
+        this.diagLastSnapshotAt = snapshot.receivedAt;
         this.emit("snapshot", snapshot satisfies MeterSnapshot);
         if (this.listenerCount("frame") > 0) {
           this.emit("frame", { reportId: this.reportId, receivedAt: snapshot.receivedAt, packet: msg, layout: this.layout } satisfies MeterFrameEvent);
@@ -272,6 +364,7 @@ export class WingMeterClient extends EventEmitter {
       // Non-null snapshots with a stale reportId (leftover from a previous subscription) are
       // silently dropped — expected during resubscribe races, not worth logging.
     } catch (err) {
+      this.noteError(err);
       console.error("wing-meter-client: error handling UDP meter message:", err);
     }
   }
@@ -386,6 +479,7 @@ export class WingMeterClient extends EventEmitter {
     this.clearReconnectTimer();
     this.clearReconnectStableTimer();
     this.stopKeepalive();
+    this.setStatus("disconnected");
     this.lastRequests = null;
     this.flattenedGroups = [];
     this.reportId = null;
@@ -421,7 +515,7 @@ export class WingMeterClient extends EventEmitter {
     }
     this.clearReconnectStableTimer();
     this.stopKeepalive();
-    this.emit("status", "disconnected" satisfies WingMeterClientStatus);
+    this.setStatus("disconnected");
     this.scheduleReconnect();
   }
 
@@ -448,13 +542,14 @@ export class WingMeterClient extends EventEmitter {
     if (this.explicitlyDisconnected) {
       return;
     }
-    this.emit("status", "reconnecting" satisfies WingMeterClientStatus);
+    this.setStatus("reconnecting");
     try {
       await this.connect();
       if (this.lastRequests) {
         await this.subscribe(this.lastRequests);
       }
     } catch (err) {
+      this.noteError(err);
       this.emit("error", err instanceof Error ? err : new Error(String(err)));
       this.scheduleReconnect();
     }

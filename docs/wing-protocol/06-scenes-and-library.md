@@ -17,6 +17,17 @@ for the exhaustive parameter table. This file covers the conceptual model and th
 | `$ctl/lib/$actionidx` | Integer | Read/write | `0..16384` — the target scene index or tag, to be set **before** issuing `GO` or `GOTAG`. |
 | `$ctl/lib/$activeid` | Integer | Read-only | The tag of the currently active scene. |
 
+### Live caveat: an empty `$scenes` enum does not mean no scene is loaded (verified 2026-11-17, firmware 3.1.2)
+
+On the WING Rack rig, describing the parent branch `/$ctl/lib` returns `$scenes list []` and
+`$actidx int [0 .. 0]` even while a real snapshot is loaded: GET `/$ctl/lib/$active` reads back
+`I:/FOR RECORDING.snap`. A bare GET of `/$ctl/lib/$scenes` and a dump of `/$ctl/lib` are both empty
+here too. So the "describe gives the full list" rule above holds only on firmware that populates the
+enum — an empty enum is **not** proof the show has no scenes. `getSceneList()` in `wing-scenes.ts`
+uses the enum when populated and otherwise recovers the real name from the `$scenes`/`$active` leaf
+GETs. Names are never fabricated: if neither source answers, an empty list (or the describe failure)
+is reported honestly.
+
 ## Recalling a scene: the GO / GOTAG / NEXT / PREV recipe
 
 A scene recall is a **two-step** operation:

@@ -47,6 +47,24 @@ const ShowStateFileSchema = z.object({
 type SnapshotNode = z.infer<typeof SnapshotNodeSchema>;
 type ShowStateFile = z.infer<typeof ShowStateFileSchema>;
 
+/**
+ * The `wing_panic` dry-run plan deliberately names BOTH values. The old `plan` reused SnapshotNode,
+ * whose `value` is the CURRENT mute state captured for the restore snapshot — easy to misread as the
+ * mute target while the tool text says "(mute=1)". Nothing was functionally wrong, but the field
+ * name was ambiguous. `value` is kept as a backwards-compatible alias of `currentValue`; the value
+ * panic actually writes is `targetValue: 1` (muted) for every node.
+ */
+interface PanicPlanNode {
+  path: string;
+  /** Captured from the console right now — what wing_panic_restore would put back. */
+  currentValue: number | string | null;
+  /** Backwards-compatible alias of currentValue (the old `plan[].value` field). */
+  value: number | string | null;
+  /** What wing_panic writes for this node: always 1 (mute on). */
+  targetValue: 1;
+  error?: string;
+}
+
 interface MacroFileForNames {
   name: string;
 }
@@ -195,12 +213,20 @@ export function registerShowSafetyTools(server: McpServer, ctx: WingPluginContex
         const nodes = paths.map((path, i) => toSnapshotNode(path, captures[i] as { value: number | string | null; error?: string }));
 
         if (dryRun) {
+          const plan: PanicPlanNode[] = nodes.map((n) => ({
+            path: n.path,
+            currentValue: n.value,
+            value: n.value, // backwards-compatible alias of currentValue
+            targetValue: 1,
+            ...(n.error ? { error: n.error } : {}),
+          }));
           const dryRunText = [
             "DRY RUN — no console write and no snapshot saved.",
             `Scope "${chosen}": would mute ${paths.length} node(s) on the console (mute=1).`,
             `Would capture these mute states into "${PANIC_SNAPSHOT_NAME}" first.`,
-            ...nodes.slice(0, 12).map((n) => `  ${n.path} = ${n.error ? `UNREADABLE (${n.error})` : JSON.stringify(n.value)} -> 1`),
-            ...(nodes.length > 12 ? [`  … ${nodes.length - 12} more`] : []),
+            "Plan: the value on the left is the captured CURRENT mute state (restored by wing_panic_restore); '-> 1' is the mute write.",
+            ...plan.slice(0, 12).map((n) => `  ${n.path} = ${n.error ? `UNREADABLE (${n.error})` : JSON.stringify(n.currentValue)} -> ${n.targetValue}`),
+            ...(plan.length > 12 ? [`  … ${plan.length - 12} more`] : []),
           ].join("\n");
           return {
             content: [textResult(dryRunText)],
@@ -211,7 +237,11 @@ export function registerShowSafetyTools(server: McpServer, ctx: WingPluginContex
               nodeCount: paths.length,
               mutedCount: paths.length,
               snapshotSaved: false,
-              plan: nodes,
+              plan,
+              valueMeaning:
+                "currentValue (alias: value) = the node's captured pre-panic mute state, which " +
+                "wing_panic_restore puts back. targetValue = 1, the value wing_panic writes " +
+                "(on WING mute leaves: 1 = muted/OFF, 0 = unmuted/ON).",
             },
           };
         }

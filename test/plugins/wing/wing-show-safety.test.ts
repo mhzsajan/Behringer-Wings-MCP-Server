@@ -190,6 +190,16 @@ describe("show-safety tools", () => {
     expect(fs.existsSync(path.join(stateDir, `${PANIC_SNAPSHOT_NAME}.json`))).to.equal(false);
     expect(text(r)).to.match(/DRY RUN/);
     expect(r.structuredContent.nodeCount).to.equal(60); // 40 channels + 16 buses + 4 mains
+
+    // The plan must distinguish the captured CURRENT value (for restore) from the value panic
+    // writes (1 = muted). `value` stays as a backwards-compatible alias of currentValue.
+    const plan = r.structuredContent.plan;
+    expect(plan).to.have.length(60);
+    expect(plan[0]).to.include({ path: "/ch/1/mute", currentValue: 0, value: 0, targetValue: 1 });
+    expect(plan[1]).to.include({ path: "/ch/2/mute", currentValue: 1, value: 1, targetValue: 1 });
+    expect(plan.every((n: any) => n.targetValue === 1 && n.currentValue === n.value)).to.equal(true);
+    expect(r.structuredContent.valueMeaning).to.match(/currentValue.*targetValue/);
+    expect(text(r)).to.match(/CURRENT mute state/);
   });
 
   it("panic (bands) mutes all 60 strips in ONE verified bulk set at root and snapshots their old values", async () => {

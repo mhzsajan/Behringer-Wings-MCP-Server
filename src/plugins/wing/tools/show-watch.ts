@@ -9,6 +9,7 @@ import { WingUnavailableError, WingValueError } from "../wing-errors.js";
 import { abortableDelay } from "../long-running.js";
 import { JsonDirectoryStore } from "../wing-json-dir-store.js";
 import { BUS_COUNT, CHANNEL_COUNT } from "../wing-node-paths.js";
+import type { WingMeterClient, WingMeterDiagnostics } from "../wing-meter-client.js";
 import type { MeterSnapshot } from "../wing-meter-types.js";
 import {
   getCurrentScene,
@@ -65,6 +66,31 @@ interface LevelReading {
 
 function emptyReading(): LevelReading {
   return { peakDb: -Infinity, minDb: Infinity, sampleCount: 0, frameCount: 0 };
+}
+
+/**
+ * Read the meter transport's real state. The guard keeps this tool working against meter-like
+ * EventEmitters (tests, older builds) that do not expose diagnostics — in that case the failure
+ * message says so rather than crashing with a TypeError.
+ */
+function readMeterState(client: WingMeterClient): WingMeterDiagnostics | null {
+  return typeof client.getDiagnostics === "function" ? client.getDiagnostics() : null;
+}
+
+/** One-line, honest meter-stream state for the result and for the "no samples" error. */
+function describeMeterState(d: WingMeterDiagnostics | null): string {
+  if (d === null) return "meter diagnostics unavailable (this build has no getDiagnostics())";
+  const ago = (t: number | null): string => (t === null ? "never" : `${Math.max(0, Date.now() - t)}ms ago`);
+  const parts = [
+    `status ${d.status}`,
+    `TCP ${d.tcpConnected ? "connected" : "not connected"} to ${d.host}:${d.tcpPort}`,
+    `UDP listen ${d.udpListening ? "bound" : "NOT bound"} on :${d.udpPort}`,
+    `${d.subscribedGroupCount} group(s) subscribed (report id ${d.reportId ?? "none"})`,
+    `${d.rawPacketsReceived} raw UDP packet(s), last ${ago(d.lastRawPacketAt)}`,
+    `${d.snapshotsEmitted} valid snapshot(s), last ${ago(d.lastSnapshotAt)}`,
+  ];
+  if (d.lastError) parts.push(`last error: ${d.lastError}`);
+  return parts.join("; ");
 }
 
 /** The shared, unref'd UDP socket used for every outbound OSC datagram from these tools. */
@@ -387,7 +413,10 @@ export function registerShowWatchTools(server: McpServer, ctx: WingPluginContext
       title: "Wing: Watch master level and optionally send one OSC alert",
       description:
         "Listens to the console's main (master) output meters for a short window (default 2000ms, capped " +
-        "at 10000ms) and reports the peak level in dBFS. The meter protocol's level words are already " +
+        "at 10000ms) and reports the peak level in dBFS. Requires a live meter stream (TCP:2222 " +
+        "control plus UDP meter frames on the configured listen port): if no frames arrive the tool " +
+        "fails clearly and reports the meter transport's actual state rather than a fabricated reading. " +
+        "The meter protocol's level words are already " +
         "converted to dBFS by the meter client (1/256 dB steps, then word/256) — these are real dBFS " +
         "values, NOT a 0..1 scale, so `peakDb` is directly comparable. Read-only on the console: no " +
         "show mode gate, no console writes. If a peak exceeds `peakDb` and an OSC `address` is given, " +
@@ -428,9 +457,18 @@ export function registerShowWatchTools(server: McpServer, ctx: WingPluginContext
           meterClient.off("snapshot", onSnapshot);
         }
         reading.frameCount = frames;
+        const meterState = readMeterState(meterClient);
+        const meterStateText = describeMeterState(meterState);
         if (reading.sampleCount === 0) {
+          // Honest failure: the TCP control connection can be up while the UDP meter stream is
+          // deaf (wrong UDP port, a competing server instance holding the port, a subscription the
+          // console never accepted, a parse mismatch). Report what was actually observed and name
+          // the knobs to check — never imply a reading was taken when none was.
           throw new WingUnavailableError(
-            `No main (master) meter samples received over ${durationMs}ms — is the meter client connected?`,
+            `Meter stream unavailable — no main (master) meter samples received over ${durationMs}ms. ` +
+              `Meter state: ${meterStateText}. ` +
+              "Check WING_METER_TCP_PORT (console TCP:2222) / WING_METER_UDP_PORT (local UDP listen) " +
+              "and network reachability; make sure no second server instance is competing for the same UDP port.",
           );
         }
 
@@ -450,6 +488,7 @@ export function registerShowWatchTools(server: McpServer, ctx: WingPluginContext
           `Master level over ${durationMs}ms: peak ${reading.peakDb.toFixed(1)} dBFS, ` +
             `min ${reading.minDb.toFixed(1)} dBFS (${reading.sampleCount} L/R samples from ${reading.frameCount} frames).`,
           `Threshold ${peakDb} dBFS: ${reading.peakDb > peakDb ? "EXCEEDED" : "not exceeded"}.`,
+          `Meter stream: ${meterStateText}.`,
           address === undefined
             ? "No OSC address given — reading only, nothing sent."
             : dryRun
@@ -473,6 +512,8 @@ export function registerShowWatchTools(server: McpServer, ctx: WingPluginContext
             alerted,
             sent,
             outcome: outcome ?? null,
+            meterStatus: meterState?.status ?? null,
+            meterState: meterStateText,
             scale: "dBFS (meter words are 1/256 dB steps, converted to dB by the meter client)",
           },
           isError: alerted && !dryRun && !sent ? true : undefined,

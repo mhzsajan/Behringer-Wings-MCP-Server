@@ -1,258 +1,206 @@
-[![M8ven Score](https://m8ven.ai/badge/mcp/bawaaaaah-wing-mcp-server-1gvqqb)](https://m8ven.ai/mcp/bawaaaaah-wing-mcp-server-1gvqqb)
-# wing-mcp-server
+# Behringer Wings MCP Server
 
-An MCP server and web dashboard for the **Behringer WING** digital mixing console.
+A vendored, reworked MCP server that lets an AI assistant — or the bundled web dashboard —
+control a Behringer WING mixing console over its own OSC protocol. This repo is the WING control
+layer for the StageCraft live-show rig, pinned to a known-good version so a fresh Mac can rebuild
+the exact setup the show depends on.
 
-It speaks the WING's own OSC control protocol and its binary metering stream, and exposes the desk
-to an MCP client (Claude Desktop, claude.ai, any MCP-capable assistant) as 140 typed tools — plus a
-React dashboard for driving the same functionality by hand.
+> **Current state (v0.4.1, verified 2026-11-17):** 158 tools (the MCP tool catalog currently reports
+> 159 — a small count discrepancy that is being checked), `show` profile available, prebuilt
+> `dist/cli.js`, Node >= 22.6. The console is a WING Rack at **192.168.1.3:2223** (OSC over UDP).
 
-> **v0.4.1 (2026-11-17)** adds six show tools: `wing_panic` / `wing_panic_restore` (one-call emergency
-> mute with restore), `wing_show_state_diff` (compare live state to a saved snapshot),
-> `wing_console_report` (engineer handoff report), `wing_level_watch` (meter over-level → OSC alert),
-> `wing_show_cue` (composed scene + FX + ALT + OSC cue with dry-run), and `wing_scene_recall_safe`
-> (auto-snapshot → recall → auto-restore on failure). All are in the `show` profile; tool surface is
-> now 158. See `CHANGELOG.md`.
+![Illustration of the mixing desk this server controls](docs/images/wing-console-hero.svg)
+
+> *Illustration (not a product photo) of the Behringer WING-class desk. If you're here to run the
+> show rather than configure it, start with [docs/FOR-HUMANS.md](docs/FOR-HUMANS.md).*
 
 ## Credits
 
 This is a vendored, reworked copy of [bawaaaaah/wing-mcp-server](https://github.com/bawaaaaah/wing-mcp-server)
 (MIT, © 2026 Bawaaaaah), adapted for the StageCraft live rig. All credit for the original design
-and code goes to its author; this repo is a derivative maintained by the band, not a fork endorsed
-by or affiliated with him. The upstream copyright and licence are retained in [LICENSE](LICENSE),
-with attributions in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and full provenance in
+and code goes to its author. This repository is a community derivative maintained by the band — it
+is **not** endorsed by, affiliated with, or supported by the upstream author. This repo was renamed
+from `mhzsajan/wing-mcp-server` to `mhzsajan/Behringer-Wings-MCP-Server` on 2026-11-17; old GitHub
+URLs redirect. The upstream copyright and licence are retained in [LICENSE](LICENSE), with
+attributions in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and full provenance in
 [VENDORING.md](VENDORING.md).
 
 ## What it does
 
 - **Mixing** — faders, mutes, pan, sends, main assigns, DCAs and mute groups across channels, auxes,
-  buses, mains and matrices.
+  buses, mains and matrices, over the console's OSC control port.
 - **Processing** — EQ, gate and dynamics, including the per-model controls of the console's
   compressor and gate emulations.
-- **Automatic setup** — auto-gain, auto-compress and auto-gate that drive the desk's real controls
-  from live meter readings, and a pink-noise **auto-EQ** for matrix/bus/main strips with
-  measurement-mic calibration files.
-- **Presets and scenes** — save, load and delete presets over any part of the node tree; scene and
-  library access.
+- **Automatic setup** — auto-gain / auto-compress / auto-gate driven by live meter readings, and a
+  pink-noise auto-EQ for matrix/bus/main strips with measurement-mic calibration.
+- **Presets and snapshots** — save/load/delete node-tree presets; curated, verified **server-side**
+  show-state snapshots. (These are not console scenes — see [Limits](#limits).)
 - **Console features** — input patching, inserts, processing order, solo/monitor, talkback, scribble
-  strips, bus lighting, GPIO, USB player, RTA and metering, OSC mirroring.
-- **Patch and identity** — whole-table reads of the input/output patch (stereo pairs and internal
-  bus/main taps decoded), user signals and sources; copy or clear name/color/icon (colors and icons by
-  word, in French or English); copy or swap whole channels; a stage-box map and a full patch export
-  (JSON/CSV).
-- **Safe writes** — every generic and identity write is read back (`MISMATCH`, not `OK`, when the
-  console stored something else), can be dry-run, is journaled with its previous value for
-  `wing_undo`, and says whether it is audible; an optional show mode refuses audible writes without
-  explicit confirmation.
-- **Auth** — a static bearer token, an OAuth authorization-code flow for remote MCP clients, and
-  WebAuthn passkeys for the dashboard.
+  strips, GPIO, USB player, RTA and metering, OSC mirroring.
+- **Show tooling** — the `show` profile bundles the show-critical tools: verified scene recall,
+  FX/ALT helpers, one-call emergency mute with restore (`wing_panic` / `wing_panic_restore`),
+  state diff, engineer handoff report, level watch, composed cues and outbound OSC macros.
+- **Safe, auditable writes** — writes are verified by reading back, can be dry-run, are journaled
+  for undo, and can be gated behind an explicit-confirm show mode.
 
-## Requirements
+It exposes all of this as MCP tools to a stdio client (e.g. OpenCode / Claude) and, optionally,
+through a React dashboard.
 
-Node >= 22.6, and a WING (or WING Rack / WING Compact) reachable on the network.
+## Quick start (Mac)
 
-## Install
+This is the show-rig path: run from a checkout, over stdio, with the dashboard off.
 
-Two ready-made ways to run it, both published from this repository:
+```bash
+# 1. Clone THIS repo (not upstream), then install dependencies.
+git clone https://github.com/mhzsajan/Behringer-Wings-MCP-Server.git
+cd Behringer-Wings-MCP-Server
+npm ci                         # dist/cli.js is prebuilt — no build step needed
 
-| | |
+# 2. Create local config from the samples, then fill in values on THIS machine.
+cp .env.sample .env
+cp data/config.sample.json data/config.json
+#    Use placeholders / the engineer's own values only — never commit real tokens or paths.
+
+# 3. Confirm the console is reachable, then register the `wing` MCP client (stdio).
+#    Use ABSOLUTE paths for --env and --config; the client's cwd is not this folder.
+node dist/cli.js --stdio --env /abs/path/.env --config /abs/path/data/config.json
+```
+
+Register the MCP server in OpenCode using the fragment in StageCraft-Graphified
+`docs/live-pipeline/OPENCODE-MCP-TEMPLATE.md` (name **`wing`**, stdio, with
+`--stdio --env <abs>/.env --config <abs>/data/config.json`). **Fully restart OpenCode** after
+editing the config — editing it alone does not reload MCP in-session. A full app restart is the
+only reliable reload; do not kill stale MCP processes to force one.
+
+HTTP is opt-in: the dashboard only starts with `--http` (or `MCP_HTTP_ENABLED=1` / a persisted
+`server.transports.http: true`). The rig uses stdio only, so the dashboard stays off and the
+console is not exposed over HTTP.
+
+For the upstream package / container installers and all configuration knobs, see the docs index
+below. Most `WING_*` variables only **seed** `data/config.json` on first boot; afterwards the file
+is the source of truth.
+
+## Tools & profiles
+
+Every tool is advertised on each `tools/list` (the full surface is ~26,000 tokens), so a profile
+selects a subset without changing what any tool does. The WING plugin ships five:
+
+| Profile | What it exposes |
 | --- | --- |
-| **Docker** — `ghcr.io/bawaaaaah/wing-mcp-server`, amd64 and arm64 | [docs/install-docker.md](docs/install-docker.md) |
-| **npm** — `@bawaaaaah/wing-mcp-server` on GitHub Packages, ships a `wing-mcp-server` binary | [docs/install-npm.md](docs/install-npm.md) |
+| `all` | Every group (default). |
+| `core` | Day-to-day live-show families — channels, buses, DCAs, scenes, sends, fades, names, history/undo/status and the generic escape hatch. |
+| `show` | The show-critical subset: generic + journal, channel, bus/main, DCA, names, selected strip, meters, scenes, verified scene recall, show-state snapshot, FX/ALT helpers and OSC macros. **Recommended for the rig.** |
+| `safe` | Read-only tools only — no fader move, scene recall or other write is possible. Computed per tool, not per group. |
+| `none` | Nothing; a blank slate for `enable`. |
 
-On a Mac running a checkout, a menu bar app can start, stop, rebuild and restart the server and
-launch it at login: see [macos/README.md](macos/README.md).
+Select with `MCP_TOOL_PROFILE=show`, `tools.profile` in `data/config.json`, or the dashboard's
+Tools page. `enable` / `disable` accept group ids or exact tool names and override the profile.
+Hiding a tool hides it from `tools/list` and refuses `tools/call` on every transport. An unknown
+profile name falls back to read-only tools (never to full access).
 
-The shortest version of each:
+## Show-critical facts
 
-```bash
-docker run -d -p 8787:8787 -p 14135:14135/udp -v wing-mcp-data:/app/data \
-  -e WING_HOST=192.168.1.50 ghcr.io/bawaaaaah/wing-mcp-server:latest
-```
+Verified live on the rig **2026-11-17**. Treat these as observed facts with that date, not as rules
+that bind future work — re-verify after firmware, network or console changes.
 
-```bash
-npm install -g @bawaaaaah/wing-mcp-server   # needs a GitHub Packages token, see the guide
-wing-mcp-server --wing-host 192.168.1.50
-```
+- **Address:** WING Rack at `192.168.1.3`, OSC control on **UDP 2223**. The IP is **static** (set
+  from the console front panel); a router DHCP reservation for its MAC is kept only as a guard
+  against another device taking `.3`. See StageCraft `NETWORK-SETUP.md`.
+- **FX buses:** `/bus/11` = **REVERB**, `/bus/12` = **DELAY**. Mute value **0 = ON (FX on), 1 = OFF**
+  (stopped / FX off). Both were restored to `1` after testing.
+- **ALT input:** `/ch/N/in/set/altsrc` — **0 = main/live, 1 = ALT/backing**. AbleSet Canvas buttons
+  drive this directly with raw OSC; no named connection or MIDI port is required.
+- **Numeric OSC params require `,f` type tags** — the WING silently ignores `,i`-tagged numbers.
+  Fixed in v0.4.0; keep this in mind for any new outbound OSC code.
+- **Metering is a separate TCP stream**, not the UDP OSC control path (see [Limits](#limits)).
+- Delay-follows-tempo fallback: bus 12 FX5 `ST-DL`, `/fx/5/time` in ms (1/8 note = 30000/BPM);
+  MIDI clock sync does not work on this console.
 
-Either way the dashboard is served on `PORT` (8787 by default) and the MCP endpoint is at `/mcp`.
-The auth token is generated on first boot and **never printed in the logs**: read it with
-`wing-mcp-server --print-token` (under Docker, `docker exec <container> node dist/cli.js
---print-token`). HTTP is on by default; add `--stdio`
-to also serve MCP over stdin/stdout for a client that spawns the process itself, or `--no-http` to
-turn the dashboard off entirely. Both guides cover configuration, persistence, reverse proxies and
-connecting an MCP client, with worked examples.
+## Safety
 
-[docs/configuration.md](docs/configuration.md) is the reference for `data/config.json` and how it
-relates to the environment variables — including the one thing that catches everyone, which is that
-`WING_HOST` and friends only seed that file on the **first** boot and are ignored afterwards.
+Writes take effect immediately and are audible during a show. The safety levers the rig relies on:
 
-[docs/bridge.md](docs/bridge.md) covers the bridge: tablets (WING-Q, Co-Pilot, WING Edit) and OSC apps
-connecting through this server instead of the console, with strips marked safe that they cannot change.
+- **`showMode`** (`WING_SHOW_MODE` / `plugins.wing.showMode`) — when on, refuses any audible write
+  from an MCP tool **or** dashboard REST/WebSocket route unless the call passes `confirm: true`.
+  Cosmetic changes (name, colour, icon, LED, tags) stay available.
+- **`dryRun: true`** — previews a supported write without changing the console. Use it before
+  applying anything on a live desk, especially scene recall and the composed show cues.
+- **Verified writes** — generic and identity writes are read back and report
+  `previous / sent / stored / match`; `MISMATCH` means the console stored something else, not `OK`.
+- **Journal & audit** — every write batch is journaled with its previous value; `wing_history`
+  lists batches and `wing_undo` restores one. The journal keeps the last 200 batches / 4 MB.
+- **Secrets** — `data/config.json` and `.env` are per-install secrets and are never committed.
+  The auth token is never logged; read it with `wing-mcp-server --print-token`. Only `.env.sample`
+  and `data/config.sample.json` are tracked. Never put real tokens, passwords or paths in docs.
 
-## Connecting an MCP client
+These are defaults worth knowing, not a rulebook — use judgement for the situation in front of you.
 
-Two ways in, depending on where this server runs relative to your client — pick one and skip the
-other.
+## Verification
 
-### Remote, over HTTP
+A known-good rig answers like this (2026-11-17):
 
-The usual case: the console stays on its own network, your assistant usually is not on it. The
-server speaks MCP over **Streamable HTTP** at `/mcp`, authenticated either with the bearer token
-(`wing-mcp-server --print-token`) or, for clients that only support OAuth (most "web AI" connectors), a full
-OAuth 2.1 authorization-code flow it runs automatically. Works with Claude, OpenAI, Mistral, Grok,
-Qwen or anything else that speaks remote MCP.
+- `wing_status` → `reachable: true`, host `192.168.1.3`, model `wing-rack`, a scene loaded,
+  0 unsaved changes.
+- `wing_list_names` → real strip names (KICK REC, HANDSONIC REC, MODULE - L/R, SNARE DRM, …).
+- `wing_get_many(['/$syscfg/ipmode', '/bus/11/mute', '/bus/12/mute', '/fx/5/time'])`
+  → `STATIC / 1 / 1 / 499`.
+- `npm test` — Mocha against an in-process mock console, no hardware needed. `npm run lint` and
+  `npm run typecheck` are the other local checks.
 
-```bash
-claude mcp add --transport http wing http://192.168.1.10:8787/mcp \
-  --header "Authorization: Bearer YOUR_TOKEN"
-```
+After any code or MCP-config change, **fully restart OpenCode** and re-run `wing_status`; a client
+that was not restarted keeps serving the old tool set. If a read looks wrong, re-verify it live
+before assuming the server is broken — two features below are genuinely under investigation.
 
-Every other client's exact steps differ — the dashboard's own **Connect** page (`/connect`, once
-the server is running) generates a ready-to-paste snippet (with your token filled in when you signed in with it) for
-Claude Code, Claude Desktop, claude.ai, Witsy, Hermes, MCP Inspector and raw `curl`.
+## Integration with the show stack
 
-### Local, over stdio
+This repo is one layer of a larger rig. The boundaries matter more than the wiring:
 
-When the client and the console are reachable from the same machine, skip the network entirely:
-the client spawns `wing-mcp-server` itself and talks to it over stdin/stdout, the way most local
-MCP servers work — no endpoint URL or token to copy. HTTP stays on by default even here, so the
-dashboard is still reachable for as long as that session runs; add `--no-http` for a stdio-only
-process.
+- **AbleSet** — the show brain and single source of truth for setlist, songs, sections and timing.
+- **AbleBridgePlus** — the Ableton Live bridge (transport, clips, meters, show macros, OSC helpers).
+- **This server** — the WING console control layer only.
+- **AI / OpenCode** — build-time authoring and diagnosis; **never** in the runtime show path.
 
-```json
-{
-  "mcpServers": {
-    "wing": {
-      "command": "npx",
-      "args": ["-y", "@bawaaaaah/wing-mcp-server", "--stdio", "--no-http", "--config", "/abs/path/to/config.json"]
-    }
-  }
-}
-```
+Do **not** duplicate show state here. Setlist/song/section state stays in AbleSet and
+AbleBridgePlus. This server's show-state snapshots are small, curated, verified **OSC snapshots** —
+explicitly not console scenes and not a second source of show truth. A second show-state truth is
+deferred by design.
 
-Two things worth doing up front: pass an **absolute `--config`** (the working directory is the
-client's, not yours, so the default `./data/config.json` can land somewhere unexpected or
-unwritable), and know that closing the client ends the process — a stdio server's lifetime is its
-client's session, by design. See [Connecting an MCP client](docs/install-npm.md#connecting-an-mcp-client)
-in the npm guide for the full picture, GitHub Packages auth for the `npx`, and bridging a server
-running elsewhere for a client that only speaks stdio.
+## Limits
 
-### Exposing it to the internet
+Be explicit about these; they are not fixed by this repo:
 
-For the remote/HTTP case above, when the client isn't even on your LAN: a reverse proxy on your own
-domain, or a tunnel:
+- **Console scene SAVE over OSC is impossible.** `$ctl/lib/$action` supports GO / GOTAG / NEXT /
+  PREV only — there is no save command. Author and save scenes on the console itself; use the
+  server-side snapshots as the honest substitute.
+- **Under investigation (live 2026-11-17; another agent owns these — do not claim they are fixed):**
+  - The **meter stream** (TCP, separate from OSC) is not delivering samples on the rig.
+  - The **console scene list** returns empty via a plain GET.
+- Expect rough edges on WING models/firmware this build has never met.
 
-```bash
-npx tunnelmole 8787          # prints an HTTPS URL; ngrok and Cloudflare Tunnel work the same way
-```
+## Docs index
 
-[docs/remote-access.md](docs/remote-access.md) covers the options and, more importantly, the two
-things that bite: a tunnel URL that changes on every restart permanently invalidates registered
-passkeys (a passkey is bound to its origin by the authenticator, not by this server), and public
-exposure needs the hardening block switched on — the token is guessable from anywhere otherwise,
-and what it grants is the whole console.
+| Topic | Doc |
+| --- | --- |
+| **Start here if you're not technical** — plain-language guide, the three buttons, troubleshooting | [docs/FOR-HUMANS.md](docs/FOR-HUMANS.md) |
+| **Pictures of how it all fits** — 6 diagrams (big picture, Play, ALT, profiles, safety, IP map) | [docs/DIAGRAMS.md](docs/DIAGRAMS.md) |
+| Provenance, no-secrets rule, fresh-Mac setup | [VENDORING.md](VENDORING.md) |
+| Completed / open / impossible work | [ROADMAP.md](ROADMAP.md) |
+| `data/config.json`, transports, tool profiles, security | [docs/configuration.md](docs/configuration.md) |
+| Upstream npm package install | [docs/install-npm.md](docs/install-npm.md) |
+| Upstream Docker image install | [docs/install-docker.md](docs/install-docker.md) |
+| Remote access, OAuth, hardening | [docs/remote-access.md](docs/remote-access.md) |
+| Tablet / app bridge and safes | [docs/bridge.md](docs/bridge.md) |
+| Dashboard live channel (`/api/ws`) | [docs/websocket-protocol.md](docs/websocket-protocol.md) |
+| WING OSC node tree and protocol notes | [docs/wing-protocol/](docs/wing-protocol/) |
+| macOS menu-bar launcher | [macos/README.md](macos/README.md) |
+| Licence and attribution | [LICENSE](LICENSE), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
 
-The full tool surface is ~26,000 tokens on every `tools/list`, some of it on clients that reconnect
-often. The dashboard's **Tools** page (and [docs/configuration.md](docs/configuration.md#servertools))
-lets you turn off whole families — the `core` profile alone cuts that to ~7,300.
+The npm/Docker/remote-access pages describe the **upstream** published package and image; the
+vendoring and setup details for this repo are in [VENDORING.md](VENDORING.md).
 
-## From source
+## License
 
-```bash
-npm install
-cp .env.sample .env      # set WING_HOST to your console's IP
-npm run dev              # server + dashboard, with hot reload
-```
-
-No console at hand? `npm run fake-wing` starts a simulated one on this machine: a named, coloured
-40-channel show with EQ, gate and dynamics, scenes, a USB player, and live meters and RTA that follow
-the faders and mutes you move. Run it next to `npm run dev` with `WING_HOST=127.0.0.1`. Typing
-`set /ch/3/mute 1` (any path, any value) into it acts as if from the desk, so the dashboard's live
-updates can be tried. It is for working on the dashboard, not a model of the console's behaviour.
-It listens on `127.0.0.1` only, so tablets on the LAN never list it as a console;
-`FAKE_WING_HOST=0.0.0.0` opens its metering/native TCP port to the network.
-
-Or a production build:
-
-```bash
-npm run build
-npm start
-```
-
-## Tests
-
-```bash
-npm test
-```
-
-Mocha, run against an in-process mock console — no hardware needed.
-
-```bash
-npm run lint             # add -- --fix to apply the autofixable rules
-```
-
-ESLint with typescript-eslint's type-aware rules; the configuration is in
-[`tools/eslint/eslint.config.js`](tools/eslint/eslint.config.js). That directory is a separate
-install with its own lockfile, which `npm run lint` sets up on first use: the type-aware rules need
-TypeScript's JavaScript API, which the TypeScript 7 compiler this project builds with does not ship,
-so the lint toolchain carries TypeScript 6 on its own.
-
-CI runs the typecheck, the lint, the suite and a build on Node 22 and 24 for every push and pull request, and
-builds the Docker image (without publishing it) on feature branches and pull requests, so a broken
-Dockerfile is caught before it reaches `main`.
-
-## Releasing
-
-Merging to `main` releases itself: once CI is green for that commit, `auto-tag.yml` tags it
-`vX.Y.Z` (bumping the patch of the highest release tag; only pushes to this repository's `main`
-count, never a pull request from a fork), and that tag runs the full suite
-again, publishes the npm package to GitHub Packages, and pushes a multi-architecture image to
-GHCR tagged `<version>`, `<major>.<minor>`, `<major>` and `latest`. Every merge is a release; there
-is no separate step.
-
-For a deliberate minor or major bump, do it before merging — the auto-tag only ever adds a patch,
-never a minor or major, and never republishes a version that's already tagged:
-
-```bash
-npm version minor        # or major — writes package.json's version; commit it, then merge
-```
-
-Pushes to `main` also publish a moving `edge` image tag immediately, ahead of the versioned one.
-
-## Protocol notes
-
-[docs/websocket-protocol.md](docs/websocket-protocol.md) documents the dashboard's live channel —
-the `/api/ws` subprotocols, the message envelope, REST over WebSocket and the WING topics (meters,
-RTA, parameter changes) — for anyone writing another client against it.
-
-`docs/wing-protocol/` holds notes on the WING's OSC node tree, metering, value encoding and error
-codes, written while building this. Much of it was verified directly against a real console, and the
-node-tree pages under `05-node-tree/` are generated from the parameter catalog
-(`npm run docs:gen:wing`) — edit the catalog, not those files.
-
-`npm run probe:rta` asks a running server for the console's `/cfg/rta` branch and its live values
-over MCP. Nothing is defaulted, so it can never reach the production server by accident: `MCP_URL`
-is required, and the token comes from `MCP_AUTH_TOKEN` or from that server's config file
-(`MCP_CONFIG_PATH`), which is only read and never printed.
-
-Some source comments cite `docs/WING_Remote-Protocols-3.1-03.pdf` by page. That is Music Tribe's own
-protocol manual and is **not** redistributed here; download it from Behringer's WING product page if
-you want those references to resolve locally.
-
-## Status
-
-A personal project, built and tested against a single WING. Expect rough edges on any model or
-firmware it has never met.
-
-## Licence
-
-MIT — see [LICENSE](LICENSE). Use it, fork it, ship it; just keep the copyright notice.
-
-The one thing that licence does not cover is `docs/WING_Remote-Protocols-3.1-03.pdf`, Music Tribe's
-own protocol manual. It is not redistributed here and is not mine to license — get it from
-Behringer's WING product page.
-
-The dashboard's strip icons are original drawings made for this project, MIT like the rest; see
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), which ships with the npm package and the Docker
-image.
+MIT — see [LICENSE](LICENSE). The upstream work is MIT © 2026 Bawaaaaah; keep that copyright notice
+and the notices in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) intact. Music Tribe's
+`docs/WING_Remote-Protocols-3.1-03.pdf` protocol manual is **not** redistributed here and is not
+covered by this licence — get it from Behringer's WING product page.

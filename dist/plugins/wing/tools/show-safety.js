@@ -170,12 +170,20 @@ export function registerShowSafetyTools(server, ctx) {
         const captures = await mapWithConcurrency(paths, DIFF_CONCURRENCY, (path) => readNodeValue(ctx, path));
         const nodes = paths.map((path, i) => toSnapshotNode(path, captures[i]));
         if (dryRun) {
+            const plan = nodes.map((n) => ({
+                path: n.path,
+                currentValue: n.value,
+                value: n.value, // backwards-compatible alias of currentValue
+                targetValue: 1,
+                ...(n.error ? { error: n.error } : {}),
+            }));
             const dryRunText = [
                 "DRY RUN — no console write and no snapshot saved.",
                 `Scope "${chosen}": would mute ${paths.length} node(s) on the console (mute=1).`,
                 `Would capture these mute states into "${PANIC_SNAPSHOT_NAME}" first.`,
-                ...nodes.slice(0, 12).map((n) => `  ${n.path} = ${n.error ? `UNREADABLE (${n.error})` : JSON.stringify(n.value)} -> 1`),
-                ...(nodes.length > 12 ? [`  … ${nodes.length - 12} more`] : []),
+                "Plan: the value on the left is the captured CURRENT mute state (restored by wing_panic_restore); '-> 1' is the mute write.",
+                ...plan.slice(0, 12).map((n) => `  ${n.path} = ${n.error ? `UNREADABLE (${n.error})` : JSON.stringify(n.currentValue)} -> ${n.targetValue}`),
+                ...(plan.length > 12 ? [`  … ${plan.length - 12} more`] : []),
             ].join("\n");
             return {
                 content: [textResult(dryRunText)],
@@ -186,7 +194,10 @@ export function registerShowSafetyTools(server, ctx) {
                     nodeCount: paths.length,
                     mutedCount: paths.length,
                     snapshotSaved: false,
-                    plan: nodes,
+                    plan,
+                    valueMeaning: "currentValue (alias: value) = the node's captured pre-panic mute state, which " +
+                        "wing_panic_restore puts back. targetValue = 1, the value wing_panic writes " +
+                        "(on WING mute leaves: 1 = muted/OFF, 0 = unmuted/ON).",
                 },
             };
         }

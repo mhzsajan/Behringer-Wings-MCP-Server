@@ -7,6 +7,15 @@ import type { WingPluginContext } from "./wing-plugin.js";
  * (neither "?" nor "#") — describing the *parent branch* "/$ctl/lib" instead works, and its reply's
  * inline enum for the $scenes field IS the full scene list in order (e.g. "$scenes list [entree-
  * epoux, AMI REPET, AMI INSTALL, AMI]"), with array position matching $actidx.
+ *
+ * BUT this is not universal: on this rig (WING Rack, firmware 3.1.2) the enum is EMPTY
+ * (`$scenes list []`, `$actidx int [0 .. 0]`) even while `/$ctl/lib/$active` reads back a real
+ * loaded snapshot (`I:/FOR RECORDING.snap`). So `getSceneList()` treats a populated enum as the
+ * authoritative full list, and otherwise falls back to REAL leaf reads — never invented names:
+ *   - GET `/$ctl/lib/$scenes` returns the first scene name (the "bare GET" behavior in the docs);
+ *   - GET `/$ctl/lib/$active` returns the currently loaded scene's full name.
+ * If the enum is empty and neither leaf answers, it returns [] (or rethrows the describe failure
+ * when describe itself failed), so a failure is never disguised as an empty show.
  */
 export const SCENES_LIB_BASE = "/$ctl/lib";
 
@@ -16,9 +25,36 @@ export interface SceneListEntry {
 }
 
 export async function getSceneList(ctx: WingPluginContext): Promise<SceneListEntry[]> {
-  const description = await ctx.client.describe(SCENES_LIB_BASE);
-  const scenesParam = parseWingDescribeParams(description.lines).find((p) => p.key === "$scenes");
-  return (scenesParam?.options ?? []).map((name, index) => ({ index, name }));
+  let enumNames: string[] = [];
+  let describeError: unknown;
+  try {
+    const description = await ctx.client.describe(SCENES_LIB_BASE);
+    enumNames = parseWingDescribeParams(description.lines).find((p) => p.key === "$scenes")?.options ?? [];
+  } catch (err) {
+    describeError = err;
+  }
+  if (enumNames.length > 0) {
+    return enumNames.map((name, index) => ({ index, name }));
+  }
+
+  // Firmware 3.1.2 reports "$scenes list []" here. Recover whatever real names the leaves expose.
+  const [scenesLeaf, current] = await Promise.all([
+    ctx.client.get(`${SCENES_LIB_BASE}/$scenes`).catch(() => null),
+    getCurrentScene(ctx).catch(() => null),
+  ]);
+  const first = scenesLeaf?.kind === "leaf" ? String(scenesLeaf.value).trim() : "";
+  const active = current?.name.trim() ?? "";
+  const names = [...new Set([first, active].filter((n) => n.length > 0))];
+  if (names.length > 0) {
+    const activeIndex = current && Number.isFinite(current.index) ? current.index : 0;
+    return names.map((name, i) => ({ index: name === active ? activeIndex : i, name }));
+  }
+
+  // Describe failed and the leaves gave nothing — surface the real reason rather than claiming
+  // the console has no scenes. An empty list here means "the console reported an empty $scenes
+  // enum and no active scene", which is an honest answer for a console with no show open.
+  if (describeError) throw describeError;
+  return [];
 }
 
 export interface CurrentScene {

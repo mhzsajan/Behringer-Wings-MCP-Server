@@ -232,6 +232,24 @@ describe("show-watch tools", () => {
   beforeEach(() => {
     state = makeFakeState();
     meter = new EventEmitter();
+    // A meter-like emitter now also exposes the read-only diagnostics that wing_level_watch uses
+    // to report *why* no frames arrived. Default = a healthy connected/streaming transport.
+    (meter as any).diagnostics = {
+      status: "connected",
+      host: "192.168.1.3",
+      tcpPort: 2222,
+      udpPort: 14135,
+      tcpConnected: true,
+      udpListening: true,
+      subscribedGroupCount: 93,
+      reportId: 12345,
+      rawPacketsReceived: 42,
+      snapshotsEmitted: 42,
+      lastRawPacketAt: Date.now(),
+      lastSnapshotAt: Date.now(),
+      lastError: null,
+    };
+    (meter as any).getDiagnostics = () => (meter as any).diagnostics;
     statesDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "wing-show-watch-"));
     savedStatesDir = process.env.WING_SHOW_STATES_DIR;
     process.env.WING_SHOW_STATES_DIR = statesDir;
@@ -259,7 +277,11 @@ describe("show-watch tools", () => {
       expect(sc.scale).to.include("dBFS");
       expect(sc.alerted).to.equal(false);
       expect(sc.sent).to.equal(false);
+      expect(sc.meterStatus).to.equal("connected");
+      expect(sc.meterState).to.include("UDP listen bound on :14135");
+      expect(sc.meterState).to.include("42 valid snapshot(s)");
       expect(resultText(result)).to.include("No OSC address given");
+      expect(resultText(result)).to.include("Meter stream: status connected");
     });
 
     it("sends exactly one OSC alert when the peak exceeds the threshold and an address is given", async () => {
@@ -322,10 +344,50 @@ describe("show-watch tools", () => {
       expect(resultText(result)).to.include("DRY RUN");
     });
 
-    it("returns a tool-visible error when no meter samples arrive", async () => {
+    it("fails clearly with the real meter state and config hints when no samples arrive", async () => {
       const result = await call(tools, "wing_level_watch", { durationMs: 120 });
       expect(result.isError).to.equal(true);
-      expect(resultText(result)).to.include("No main (master) meter samples");
+      const text = resultText(result);
+      expect(text).to.include("Meter stream unavailable");
+      expect(text).to.include("WING_METER_TCP_PORT");
+      expect(text).to.include("WING_METER_UDP_PORT");
+      // It must report what was actually observed, not a guessed "is the meter client connected?".
+      expect(text).to.include("TCP connected to 192.168.1.3:2222");
+      expect(text).to.include("UDP listen bound on :14135");
+      expect(text).to.not.include("0 raw UDP packet(s)"); // default diagnostics saw packets
+    });
+
+    it("reports a connected-but-deaf stream (no UDP packets) honestly", async () => {
+      (meter as any).diagnostics = {
+        ...(meter as any).diagnostics,
+        rawPacketsReceived: 0,
+        snapshotsEmitted: 0,
+        lastRawPacketAt: null,
+        lastSnapshotAt: null,
+      };
+      const result = await call(tools, "wing_level_watch", { durationMs: 120 });
+      const text = resultText(result);
+      expect(text).to.include("0 raw UDP packet(s), last never");
+      expect(text).to.include("0 valid snapshot(s), last never");
+      expect(text).to.include("TCP connected"); // connected is not the same as streaming
+    });
+
+    it("surfaces the last meter error in the failure message", async () => {
+      (meter as any).diagnostics = {
+        ...(meter as any).diagnostics,
+        udpListening: false,
+        lastError: "bind EADDRINUSE 0.0.0.0:14135",
+      };
+      const text = resultText(await call(tools, "wing_level_watch", { durationMs: 120 }));
+      expect(text).to.include("UDP listen NOT bound on :14135");
+      expect(text).to.include("last error: bind EADDRINUSE 0.0.0.0:14135");
+    });
+
+    it("still fails clearly when the meter emitter has no diagnostics method", async () => {
+      delete (meter as any).getDiagnostics;
+      const text = resultText(await call(tools, "wing_level_watch", { durationMs: 120 }));
+      expect(text).to.include("Meter stream unavailable");
+      expect(text).to.include("meter diagnostics unavailable");
     });
   });
 

@@ -11,9 +11,10 @@ export function registerSceneTools(server, ctx) {
         },
         title: "Wing: List scenes",
         description: "Lists the scenes in the console's currently open show, with array position matching the " +
-            "index used by wing_scene_recall. Verified against real hardware: describe() on the leaf " +
-            "'/$ctl/lib/$scenes' never replies, but describing the parent branch '/$ctl/lib' does, and " +
-            "its reply's inline enum for the $scenes field is the actual scene list in order.",
+            "index used by wing_scene_recall. describe() on the leaf '/$ctl/lib/$scenes' never replies, " +
+            "so the parent branch '/$ctl/lib' is described and its $scenes enum used as the full list. " +
+            "On firmware that reports that enum empty (e.g. 3.1.2), the real active scene is recovered " +
+            "from the '$active' leaf instead — an empty result means the console reported no scene name.",
     }, () => wrapWingTool(async () => {
         const scenes = await getSceneList(ctx);
         if (scenes.length === 0) {

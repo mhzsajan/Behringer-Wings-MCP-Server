@@ -97,3 +97,42 @@ following the initial request (or any renewal). Because the subscription window 
 keepalive (`0xd4`) must be resent before that window elapses, a client that wants continuous, uninterrupted
 metering needs to keep re-sending the keepalive well inside that 5-second budget — `WingMeterClient`'s default
 `keepaliveIntervalMs` (3000ms) is set comfortably below the 5-second cutoff for exactly this reason.
+
+## Live setup and troubleshooting on a WING Rack (verified 2026-11-17)
+
+Metering is a **separate transport from OSC control**. On the rig at `192.168.1.3` (firmware 3.1.2),
+TCP **2222** carries the meter control channel (ChID 3) and the console pushes UDP frames to the port
+the client announces (default **14135**). OSC control (UDP 2223) is unrelated: an OSC `get` of a path
+like `/main/1/output_meter_level` timing out is **expected** — meters are never OSC leaves. Likewise
+`wing_get_osc_mirror_status` / `wing_bridge_status` report the *mirror* and the *tablet bridge*, not
+the meter client; a disabled bridge is normal and does not mean metering is off.
+
+**Verified root cause of a "connected but deaf" meter stream on this rig.** `wing_level_watch` and
+`wing_meter_stats` both reported "no meter samples", yet live reads showed TCP 2222 reachable, the
+meter client's TCP connection `ESTABLISHED`, and UDP 14135 bound. The cause was **two identical MCP
+server processes started against the same config at the same time**: both selected meter channel 3,
+only one could bind UDP 14135, and the loser could not bind — but the old code opened its TCP meter
+session *before* discovering that, then leaked it on every reconnect. The console effectively serves
+one meter subscriber, so the session churn left no usable stream for either process. This is an
+environment/process-management issue, not a bad TCP port or a wrong `WING_HOST` (OSC reads and
+`wing_status` were healthy).
+
+Code hardening that came out of it (this version):
+- The client binds its UDP listen port **before** opening a TCP meter session, so a port conflict no
+  longer costs a console session; a failed bind also closes its `dgram` socket instead of leaking it.
+- `WingMeterClient.getDiagnostics()` exposes the real transport state (TCP connected?, UDP bound?,
+  groups subscribed, raw packets / valid snapshots received, last error). `wing_level_watch` now
+  fails with that state and names `WING_METER_TCP_PORT` / `WING_METER_UDP_PORT` instead of guessing
+  "is the meter client connected?". No reading is ever fabricated.
+
+To check meters on a rig:
+1. Run **one** server process per console/config. On Windows, `netstat -ano | findstr 14135` must
+   show exactly one UDP listener, and `:2222` one `ESTABLISHED` meter connection — not two.
+2. Keep `WING_METER_TCP_PORT=2222` (console native TCP) and `WING_METER_UDP_PORT=14135` (local UDP
+   listen) from `.env.sample` / `data/config.sample.json`. Under Docker the published UDP port must
+   match the announced number.
+3. Verify frames actually arrive with `wing_level_watch({durationMs: 2000})` (read-only, no console
+   writes): a real peak in dBFS means the stream works. If it errors, read the `Meter state:` line —
+   `TCP not connected` means the TCP path/console is unreachable, `UDP listen NOT bound` means the
+   port is taken (usually a second server instance), and `connected` with `0 raw UDP packet(s)` means
+   the subscription was not accepted or the console is not streaming to that port.

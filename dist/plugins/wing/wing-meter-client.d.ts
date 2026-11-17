@@ -2,6 +2,34 @@ import { EventEmitter } from "node:events";
 import { type MeterIoSizes, type FlattenedGroup } from "./wing-meter-protocol.js";
 import type { MeterRequest } from "./wing-meter-types.js";
 export type WingMeterClientStatus = "connected" | "disconnected" | "reconnecting";
+/**
+ * Read-only snapshot of what the metering transport is actually doing. Consumed by tools such as
+ * `wing_level_watch` so a "no samples" result can report the real state (connected-but-deaf,
+ * UDP port not bound, no subscription, ...) instead of guessing "is the meter client connected?".
+ *
+ * Counters are since client construction; timestamps are epoch ms or null if the event never happened.
+ */
+export interface WingMeterDiagnostics {
+    status: WingMeterClientStatus;
+    host: string;
+    tcpPort: number;
+    udpPort: number;
+    /** TCP control connection currently established (does NOT imply a working UDP meter stream). */
+    tcpConnected: boolean;
+    /** Local UDP listen socket currently bound. */
+    udpListening: boolean;
+    /** Number of groups in the current base + extra subscription. */
+    subscribedGroupCount: number;
+    /** Current report id, or null when not subscribed. */
+    reportId: number | null;
+    /** Every UDP datagram received, before report-id filtering or parsing. */
+    rawPacketsReceived: number;
+    /** Snapshots actually emitted (parsed AND report-id matched). */
+    snapshotsEmitted: number;
+    lastRawPacketAt: number | null;
+    lastSnapshotAt: number | null;
+    lastError: string | null;
+}
 export interface WingMeterClientOptions {
     host: string;
     /** default 2222 */
@@ -55,11 +83,21 @@ export declare class WingMeterClient extends EventEmitter {
     private reconnectTimer;
     private reconnectStableTimer;
     private reconnectAttempts;
+    private status;
+    private diagRawPackets;
+    private diagSnapshots;
+    private diagLastRawAt;
+    private diagLastSnapshotAt;
+    private diagLastError;
     private explicitlyDisconnected;
     private connecting;
     constructor(opts: WingMeterClientOptions);
     connect(): Promise<void>;
     private doConnect;
+    private noteError;
+    private setStatus;
+    /** See `WingMeterDiagnostics`. Read-only; safe to call at any time, including before connect(). */
+    getDiagnostics(): WingMeterDiagnostics;
     private clearReconnectStableTimer;
     private connectTcp;
     private bindUdpSocket;
